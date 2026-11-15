@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Badge } from 'prism'
 import { nav, SNAPSHOT_DATE, type ViewId } from './data/lab'
+import { avatarUrl, useAuth, type Me } from './lib/auth'
 import { Overview } from './views/Overview'
 import { Projects } from './views/Projects'
 import { Infra } from './views/Infra'
 import { Soon } from './views/Soon'
+import { Login } from './views/Login'
 
 const ids = nav.map((n) => n.id)
 
@@ -14,6 +16,13 @@ function fromHash(): ViewId {
 }
 
 export function App() {
+  const { auth, logout } = useAuth()
+  if (auth.status === 'loading') return null
+  if (auth.status === 'anon') return <Login />
+  return <Shell me={auth.me} onLogout={logout} />
+}
+
+function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [view, setView] = useState<ViewId>(fromHash)
 
   useEffect(() => {
@@ -23,12 +32,13 @@ export function App() {
   }, [])
 
   const current = nav.find((n) => n.id === view) ?? nav[0]
+  const avatar = avatarUrl(me)
 
   return (
     <div className="lab">
       <aside className="lab-side">
         <div className="lab-brand">
-          <span className="lab-mark" aria-hidden="true" />
+          <img className="lab-mark" src="/space.png" alt="" width={28} height={28} />
           <div>
             <strong>Axolotl Lab</strong>
             <span className="mono">internal platform</span>
@@ -47,7 +57,14 @@ export function App() {
             </a>
           ))}
         </nav>
-        <p className="mono lab-foot">v0.1.0 · só a casca</p>
+        <div className="lab-user">
+          {avatar ? <img src={avatar} alt="" width={28} height={28} /> : <span className="lab-user-dot" aria-hidden="true" />}
+          <span className="lab-user-name">{me.name}</span>
+          <button type="button" className="lab-logout mono" onClick={onLogout}>
+            sair
+          </button>
+        </div>
+        <p className="mono lab-foot">v0.2.0 · login por Discord</p>
       </aside>
 
       <main className="lab-main" id="conteudo">

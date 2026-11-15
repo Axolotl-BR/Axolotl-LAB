@@ -87,8 +87,73 @@ a {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 30%, #b366ff, #8f00ff 55%, #3b0a66);
-  box-shadow: 0 0 0 1px rgba(179, 102, 255, 0.4);
+}
+
+/* ── usuário logado ── */
+.lab-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: 10px 8px;
+  border-top: 1px solid var(--border-subtle, #20202a);
+}
+.lab-user img,
+.lab-user-dot {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-hover, #17171e);
+}
+.lab-user-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+.lab-logout {
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle, #20202a);
+  border-radius: var(--radius-sm, 8px);
+  background: none;
+  color: var(--text-secondary, #b4b4c0);
+  font-size: 11px;
+  cursor: pointer;
+}
+.lab-logout:hover {
+  color: var(--text-primary, #f0f0f4);
+  border-color: var(--prism-primary, #8f00ff);
+}
+.lab-logout:focus-visible {
+  outline: 2px solid var(--prism-primary-hover, #a34aff);
+  outline-offset: 2px;
+}
+
+/* ── tela de login ── */
+.lab-login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.lab-login-card {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  text-align: center;
+  width: min(380px, 100%);
+  padding: 32px 28px;
+}
+.lab-login-card h1 {
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.lab-login-card .lab-note {
+  margin: 0;
+  width: 100%;
 }
 .lab-side nav {
   display: flex;
@@ -127,7 +192,6 @@ a {
   color: var(--text-muted, #90909d);
 }
 .lab-foot {
-  margin-top: auto;
   padding: 0 8px;
   font-size: 11px;
   color: var(--text-muted, #90909d);

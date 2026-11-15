@@ -7,9 +7,15 @@ dist
 !.vscode/extensions.json
 .idea
 
-# env
+# env (o .env.example do backend é versionado de propósito)
 .env
 .env.*
+!.env.example
+
+# backend
+backend/.venv
+__pycache__
+.pytest_cache
 
 # ferramentas locais de IA: ficam só na máquina
 .impeccable/
