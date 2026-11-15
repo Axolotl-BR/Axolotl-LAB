@@ -218,3 +218,12 @@ def test_discord_responde_erro_http_no_token(client, monkeypatch):
     monkeypatch.setattr(lab, "discord_profile", recusa)
     r = client.get(f"/auth/callback?code=abc&state={start(client)}")
     assert r.headers["location"] == "/?erro=login"
+
+
+def test_login_negado_registra_o_id_no_log(client, monkeypatch, caplog):
+    import logging
+
+    fake_discord(monkeypatch, "333", [])
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+        client.get(f"/auth/callback?code=abc&state={start(client)}")
+    assert "discord_id=333" in caplog.text

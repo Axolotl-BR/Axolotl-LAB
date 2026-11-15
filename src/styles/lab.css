@@ -15,26 +15,14 @@
 }
 
 html {
-  background: #09090d;
+  background: var(--prism-neutral-950, #09080d);
 }
 
 body {
   min-height: 100vh;
   color: var(--text-primary, #f0f0f4);
   font-family: var(--font-sans, 'Inter', system-ui, sans-serif);
-  /* céu: brilho roxo no topo + estrelas fixas e estáticas (sem animação) */
-  background-color: #09090d;
-  background-image:
-    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 33% 72%, rgba(255, 255, 255, 0.35), transparent),
-    radial-gradient(1.5px 1.5px at 58% 34%, rgba(179, 102, 255, 0.6), transparent),
-    radial-gradient(1px 1px at 76% 12%, rgba(255, 255, 255, 0.45), transparent),
-    radial-gradient(1px 1px at 88% 66%, rgba(255, 255, 255, 0.3), transparent),
-    radial-gradient(1px 1px at 22% 46%, rgba(255, 255, 255, 0.25), transparent),
-    radial-gradient(1.5px 1.5px at 46% 88%, rgba(179, 102, 255, 0.45), transparent),
-    radial-gradient(60% 40% at 20% -8%, rgba(143, 0, 255, 0.22), transparent);
-  background-size: 420px 420px, 420px 420px, 420px 420px, 420px 420px, 420px 420px, 420px 420px, 420px 420px, 100% 100%;
-  background-attachment: fixed;
+  background-color: var(--prism-neutral-950, #09080d);
 }
 
 a {
@@ -62,8 +50,7 @@ a {
   gap: 28px;
   padding: 24px 16px;
   border-right: 1px solid var(--border-subtle, #20202a);
-  background: color-mix(in srgb, #09090d 82%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--surface, #121017);
 }
 .lab-brand {
   display: flex;
@@ -84,9 +71,9 @@ a {
   color: var(--text-muted, #90909d);
 }
 .lab-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  display: block;
+  border-radius: 6px;
+  image-rendering: pixelated;
 }
 
 /* ── usuário logado ── */
@@ -138,22 +125,6 @@ a {
   display: grid;
   place-items: center;
   padding: 24px;
-}
-.lab-login-card {
-  display: grid;
-  gap: 14px;
-  justify-items: center;
-  text-align: center;
-  width: min(380px, 100%);
-  padding: 32px 28px;
-}
-.lab-login-card h1 {
-  font-size: 1.6rem;
-  letter-spacing: -0.02em;
-}
-.lab-login-card .lab-note {
-  margin: 0;
-  width: 100%;
 }
 .lab-side nav {
   display: flex;
@@ -227,8 +198,8 @@ a {
 
 .lab-card {
   border: 1px solid var(--border-subtle, #20202a);
-  border-radius: var(--radius-lg, 16px);
-  background: color-mix(in srgb, var(--surface, #101015) 90%, transparent);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface, #121017);
   padding: 20px;
 }
 .lab-tiles {
@@ -386,7 +357,7 @@ a {
 .lab-people { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 
 .lab-dialog { margin: auto; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 0; border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-lg, 16px); background: var(--surface, #101015); color: inherit; }
-.lab-dialog::backdrop { background: rgba(5, 5, 8, 0.7); backdrop-filter: blur(3px); }
+.lab-dialog::backdrop { background: rgba(9, 8, 13, 0.8); }
 .lab-form { display: grid; gap: 16px; padding: 24px; }
 .lab-form .lab-actions { justify-content: flex-end; }
 .lab-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -399,12 +370,12 @@ a {
 .lab-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .lab-date { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--radius-md, 12px); border: 1px solid var(--border-default, #2a2a35); background: var(--surface, #101015); color: inherit; font: inherit; color-scheme: dark; }
 
-.lab-menu { display: none; margin-left: auto; padding: 6px 12px; border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-sm, 8px); background: none; color: var(--text-secondary, #b4b4c0); font-size: 12px; cursor: pointer; }
+.lab-brand .lab-menu { display: none; margin-left: auto; padding: 6px 12px; border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-sm, 8px); background: none; color: var(--text-secondary, #b4b4c0); font-size: 12px; cursor: pointer; }
 .lab-menu:focus-visible { outline: 2px solid var(--prism-primary-hover, #a34aff); outline-offset: 2px; }
 
 @media (max-width: 860px) {
   .lab-side { padding: 12px 16px; gap: 12px; }
-  .lab-menu { display: inline-flex; }
+  .lab-brand .lab-menu { display: inline-flex; }
   .lab-side nav, .lab-side .lab-user { display: none; }
   .lab-side.is-open nav { display: flex; max-height: 60vh; }
   .lab-side.is-open .lab-user { display: flex; }
@@ -415,3 +386,17 @@ a {
   .lab-group { margin-bottom: 8px; }
 }
 .lab-datefield { display: grid; gap: 6px; font-size: 0.875rem; font-weight: 500; }
+
+
+/* ── identidade: faixa de indicadores (sem 4 cartões), login assimétrico ── */
+.lab-tiles { gap: 1px; background: var(--border-subtle, #20202a); border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-md, 12px); overflow: hidden; }
+.lab-tiles .lab-card { border: 0; border-radius: 0; background: var(--surface, #121017); padding: 20px 22px; }
+.lab-tiles .lab-card.is-warn .lab-value { color: #f59e0b; }
+.lab-card.is-warn { border-color: var(--border-subtle, #20202a); }
+
+.lab-login { min-height: 100vh; display: block; place-items: start; padding: 0; }
+.lab-login-banner { display: block; width: 100%; height: clamp(140px, 20vw, 240px); object-fit: cover; object-position: center 73%; /* o wordmark do banner fica na parte de baixo */ border-bottom: 1px solid var(--border-subtle, #20202a); }
+.lab-login-body { display: grid; gap: 16px; justify-items: start; max-width: 520px; margin-left: clamp(24px, 12vw, 160px); padding: 40px 24px 64px 0; }
+.lab-login-body h1 { font-size: clamp(2.4rem, 6vw, 3.6rem); letter-spacing: -0.04em; line-height: 1; }
+.lab-login-body .lab-note { margin: 0; }
+.lab-fine { font-size: 0.8rem; color: var(--text-muted, #89818f); }

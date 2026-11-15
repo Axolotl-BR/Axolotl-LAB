@@ -6,6 +6,7 @@ O token do Discord é usado uma vez para ler o perfil e jogado fora. A sessão d
 (cookie com token aleatório, só o hash é guardado), então dá para revogar. O cookie assinado do
 SessionMiddleware serve apenas para o `state` do OAuth.
 """
+import logging
 import os
 import secrets
 import tempfile
@@ -45,8 +46,8 @@ class Settings:
         self.guild_id = os.environ.get("DISCORD_GUILD_ID", "994118849731506306")
         self.allowed_ids = env_list("LAB_ALLOWED_IDS")
         self.allowed_roles = env_list("LAB_ALLOWED_ROLE_IDS")
-        # opcional: com o token do bot, os cargos são relidos do Discord a cada 5 min (revogação rápida)
-        self.bot_token = os.environ.get("DISCORD_BOT_TOKEN", "")
+        # opcional: com o token do bot (TOKEN, igual ao .env do ALT), os cargos são relidos do Discord a cada 5 min (revogação rápida)
+        self.bot_token = os.environ.get("TOKEN") or os.environ.get("DISCORD_BOT_TOKEN", "")
         self.cookie_secure = os.environ.get("COOKIE_SECURE", "0") == "1"
         self.db_path = db.database_path()
 
@@ -129,6 +130,8 @@ def create_app() -> FastAPI:
         except httpx.HTTPError:
             return RedirectResponse("/?erro=login", status_code=303)
         if not is_team(settings, user["id"], roles):
+            # o ID do Discord é público; o log serve para o admin saber o que pôr em LAB_ALLOWED_IDS
+            logging.getLogger("uvicorn.error").warning("login negado: discord_id=%s", user["id"])
             return RedirectResponse("/?erro=sem_acesso", status_code=303)
         with Sessions() as dbs:
             u = dbs.query(User).filter_by(discord_id=user["id"]).one_or_none()

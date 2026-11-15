@@ -162,3 +162,9 @@ def test_token_do_bot_vai_no_header_certo(monkeypatch):
     stale()
     assert c.get("/api/me").status_code == 200
     assert seen["url"].endswith("/members/222") and seen["auth"] == "Bot bot-token-de-teste"
+
+
+def test_token_do_bot_pode_vir_de_TOKEN(monkeypatch):
+    monkeypatch.setenv("TOKEN", "token-do-env")
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)
+    assert lab.Settings().bot_token == "token-do-env"

@@ -1,7 +1,7 @@
 {
   "name": "axolotl-lab",
   "private": true,
-  "version": "0.4.2",
+  "version": "0.4.3",
   "type": "module",
   "description": "Axolotl Lab: plataforma interna do Axolotl BR para acompanhar e administrar o ecossistema.",
   "scripts": {
