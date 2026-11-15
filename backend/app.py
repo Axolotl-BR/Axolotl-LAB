@@ -2,10 +2,14 @@
 
 Só entra quem é da equipe: ID do Discord em LAB_ALLOWED_IDS ou algum cargo do servidor em
 LAB_ALLOWED_ROLE_IDS. Sem nenhuma das duas listas ninguém entra (falha fechada).
-O token do Discord é usado uma vez para ler o perfil e jogado fora; a sessão é só um cookie assinado.
+O token do Discord é usado uma vez para ler o perfil e jogado fora. A sessão de login fica no banco
+(cookie com token aleatório, só o hash é guardado), então dá para revogar. O cookie assinado do
+SessionMiddleware serve apenas para o `state` do OAuth.
 """
+import hashlib
 import os
 import secrets
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -14,6 +18,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
+
+import db
+import security
+from models import Session, User, now
+
+SESSION_DAYS = 7
+COOKIE = "lab_sid"
 
 DISCORD = "https://discord.com/api/v10"
 
@@ -35,6 +46,7 @@ class Settings:
         self.allowed_ids = env_list("LAB_ALLOWED_IDS")
         self.allowed_roles = env_list("LAB_ALLOWED_ROLE_IDS")
         self.cookie_secure = os.environ.get("COOKIE_SECURE", "0") == "1"
+        self.db_path = db.database_path()
 
     @property
     def redirect_uri(self) -> str:
@@ -43,6 +55,14 @@ class Settings:
 
 def is_team(settings: Settings, user_id: str, roles: list[str]) -> bool:
     return user_id in settings.allowed_ids or bool(settings.allowed_roles & set(roles))
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def aware(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # SQLite devolve datas sem fuso
 
 
 def discord_profile(settings: Settings, code: str) -> tuple[dict, list[str]]:
@@ -82,6 +102,18 @@ def create_app() -> FastAPI:
         same_site="lax",
         https_only=settings.cookie_secure,
     )
+    security.install(app, settings.public_url)
+
+    engine = db.make_engine(settings.db_path)
+    db.migrate(engine)
+    Sessions = db.make_session_factory(engine)
+
+    def current_session(request: Request, dbs) -> Session | None:
+        token = request.cookies.get(COOKIE)
+        if not token:
+            return None
+        s = dbs.query(Session).filter_by(token_hash=token_hash(token)).one_or_none()
+        return s if s and aware(s.expires_at) > now() else None
 
     @app.get("/auth/login")
     def login(request: Request):
@@ -112,24 +144,55 @@ def create_app() -> FastAPI:
             return RedirectResponse("/?erro=login", status_code=303)
         if not is_team(settings, user["id"], roles):
             return RedirectResponse("/?erro=sem_acesso", status_code=303)
-        request.session["user"] = {
-            "id": user["id"],
-            "name": user.get("global_name") or user["username"],
-            "avatar": user.get("avatar"),
-        }
-        return RedirectResponse("/", status_code=303)
+        with Sessions() as dbs:
+            u = dbs.query(User).filter_by(discord_id=user["id"]).one_or_none()
+            if u is None:
+                u = User(discord_id=user["id"], name="", role="MEMBER")
+                dbs.add(u)
+            u.name = user.get("global_name") or user["username"]
+            u.avatar = user.get("avatar")
+            u.last_login_at = now()
+            # IDs do LAB_ALLOWED_IDS são os admins; o cargo de quem já existe nunca é rebaixado aqui
+            if user["id"] in settings.allowed_ids:
+                u.role = "ADMIN"
+            token = secrets.token_urlsafe(32)
+            dbs.add(
+                Session(
+                    user=u,
+                    token_hash=token_hash(token),
+                    expires_at=now() + timedelta(days=SESSION_DAYS),
+                    user_agent=request.headers.get("user-agent", "")[:200] or None,
+                )
+            )
+            dbs.query(Session).filter(Session.expires_at < now()).delete()
+            dbs.commit()
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(
+            COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True,
+            samesite="lax", secure=settings.cookie_secure,
+        )
+        return response
 
     @app.post("/auth/logout")
     def logout(request: Request):
         request.session.clear()
-        return JSONResponse({"ok": True})
+        with Sessions() as dbs:
+            s = current_session(request, dbs)
+            if s:
+                dbs.delete(s)
+                dbs.commit()
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(COOKIE)
+        return response
 
     @app.get("/api/me")
     def me(request: Request):
-        user = request.session.get("user")
-        if not user:
-            raise HTTPException(status_code=401, detail="não autenticado")
-        return user
+        with Sessions() as dbs:
+            s = current_session(request, dbs)
+            if not s:
+                raise HTTPException(status_code=401, detail="não autenticado")
+            u = s.user
+            return {"id": u.id, "discord_id": u.discord_id, "name": u.name, "avatar": u.avatar, "role": u.role}
 
     # frontend compilado (produção): um processo só. Em dev o Vite serve e faz proxy.
     dist = Path(__file__).resolve().parent.parent / "dist"

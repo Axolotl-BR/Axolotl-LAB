@@ -20,3 +20,9 @@ __pycache__
 # ferramentas locais de IA: ficam só na máquina
 .impeccable/
 .claude/
+
+# banco embutido (SQLite): dados vivos, nunca versionar
+data/
+*.db
+*.db-wal
+*.db-shm

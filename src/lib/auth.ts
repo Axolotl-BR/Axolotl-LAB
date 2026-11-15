@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Me = { id: string; name: string; avatar: string | null }
+export type Me = { id: number; discord_id: string | null; name: string; avatar: string | null; role: 'ADMIN' | 'MANAGER' | 'MEMBER' }
 export type AuthState = { status: 'loading' } | { status: 'anon' } | { status: 'user'; me: Me }
 
 // Sessão = cookie assinado do backend. O front só pergunta "quem sou eu?" em /api/me.
@@ -27,5 +27,5 @@ export function useAuth(): { auth: AuthState; logout: () => Promise<void> } {
 }
 
 export function avatarUrl(me: Me): string | null {
-  return me.avatar ? `https://cdn.discordapp.com/avatars/${me.id}/${me.avatar}.png?size=64` : null
+  return me.avatar && me.discord_id ? `https://cdn.discordapp.com/avatars/${me.discord_id}/${me.avatar}.png?size=64` : null
 }

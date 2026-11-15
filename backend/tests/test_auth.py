@@ -9,6 +9,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import app as lab  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def isolated_db(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "lab.db"))
+
+
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "x" * 40)
@@ -50,14 +55,15 @@ def test_membro_da_lista_de_ids_entra(client, monkeypatch):
     state = start(client)
     r = client.get(f"/auth/callback?code=abc&state={state}")
     assert r.headers["location"] == "/"
-    assert client.get("/api/me").json() == {"id": "111", "name": "Fabi", "avatar": "h"}
+    me = client.get("/api/me").json()
+    assert (me["discord_id"], me["name"], me["avatar"], me["role"]) == ("111", "Fabi", "h", "ADMIN")
 
 
 def test_cargo_da_equipe_entra(client, monkeypatch):
     fake_discord(monkeypatch, "222", ["999"])
     state = start(client)
     client.get(f"/auth/callback?code=abc&state={state}")
-    assert client.get("/api/me").status_code == 200
+    assert client.get("/api/me").json()["role"] == "MEMBER"
 
 
 def test_quem_nao_e_da_equipe_nao_entra(client, monkeypatch):
@@ -119,3 +125,66 @@ def test_secret_key_curta_derruba_o_app(monkeypatch):
     with pytest.raises(RuntimeError):
         lab.create_app()
 
+
+
+def login_as(client, monkeypatch, uid="111"):
+    fake_discord(monkeypatch, uid, [])
+    client.get(f"/auth/callback?code=abc&state={start(client)}")
+
+
+def test_logout_revoga_a_sessao_no_servidor(client, monkeypatch):
+    login_as(client, monkeypatch)
+    sid = client.cookies.get("lab_sid")
+    client.post("/auth/logout")
+    client.cookies.set("lab_sid", sid)  # cookie roubado/antigo não vale mais
+    assert client.get("/api/me").status_code == 401
+
+
+def test_cookie_forjado_e_recusado(client):
+    client.cookies.set("lab_sid", "qualquer-coisa")
+    assert client.get("/api/me").status_code == 401
+
+
+def test_sessao_expirada_e_recusada(client, monkeypatch):
+    login_as(client, monkeypatch)
+    import sqlite3
+    con = sqlite3.connect(os.environ["DATABASE_PATH"])
+    con.execute("update sessions set expires_at = '2000-01-01 00:00:00'")
+    con.commit()
+    con.close()
+    assert client.get("/api/me").status_code == 401
+
+
+def test_so_o_hash_do_token_vai_para_o_banco(client, monkeypatch):
+    import sqlite3
+    login_as(client, monkeypatch)
+    con = sqlite3.connect(os.environ["DATABASE_PATH"])
+    stored = con.execute("select token_hash from sessions").fetchone()[0]
+    con.close()
+    assert stored != client.cookies.get("lab_sid") and len(stored) == 64
+
+
+def test_relogin_nao_duplica_usuario(client, monkeypatch):
+    import sqlite3
+    login_as(client, monkeypatch)
+    login_as(client, monkeypatch)
+    con = sqlite3.connect(os.environ["DATABASE_PATH"])
+    assert con.execute("select count(*) from users").fetchone()[0] == 1
+    con.close()
+
+
+def test_headers_de_seguranca(client):
+    r = client.get("/api/me")
+    assert "script-src 'self'" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+
+
+def test_post_de_outra_origem_e_recusado(client):
+    assert client.post("/auth/logout", headers={"origin": "https://evil.example"}).status_code == 403
+    assert client.post("/auth/logout", headers={"origin": "http://localhost:5174"}).status_code == 200
+
+
+def test_rate_limit_nas_rotas_de_auth(client):
+    codes = [client.get("/auth/callback").status_code for _ in range(35)]
+    assert codes[0] == 303 and codes[-1] == 429
