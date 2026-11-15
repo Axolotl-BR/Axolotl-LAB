@@ -1,21 +1,45 @@
-import { CURRENT_PHASE, projects, roadmap, services, SNAPSHOT_DATE } from '../data/lab'
+import { Button } from 'prism'
+import { STATUS } from '../data/lab'
+import { Async, ProjectIcon, StatusBadge } from '../components/ui'
+import { fmtDate, useApi, type Overview as OverviewData } from '../lib/api'
 
-export function Overview() {
-  const running = services.filter((s) => s.state === 'rodando').length
+export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
+  const { data, error, loading, reload } = useApi<OverviewData>('/api/overview')
+  return (
+    <Async loading={loading} error={error} onRetry={reload}>
+      {data && <Body d={data} canManage={canManage} onNew={onNew} />}
+    </Async>
+  )
+}
+
+function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; onNew: () => void }) {
+  const total = Object.values(d.projects).reduce((a, b) => a + b, 0)
+  if (total === 0)
+    return (
+      <section className="lab-card lab-empty">
+        <span className="mono lab-label">workspace vazio</span>
+        <p>Nenhum projeto cadastrado ainda. Cada projeto ganha uma página própria com status, responsáveis e repositório.</p>
+        {canManage ? (
+          <div>
+            <Button label="Criar o primeiro projeto" onClick={onNew} />
+          </div>
+        ) : (
+          <p className="lab-hint">Peça a um manager ou admin para cadastrar.</p>
+        )}
+      </section>
+    )
+
   const tiles = [
-    { label: 'Projetos', value: String(projects.length), hint: 'no catálogo' },
-    { label: 'Serviços rodando', value: `${running} de ${services.length}`, hint: 'apps da ShardCloud' },
-    { label: 'Fase atual', value: roadmap[CURRENT_PHASE].name, hint: roadmap[CURRENT_PHASE].desc },
+    { label: 'Ativos', value: d.projects.ACTIVE, hint: 'projetos em andamento' },
+    { label: 'Concluídos', value: d.projects.COMPLETED, hint: 'projetos entregues' },
+    { label: 'Atrasados', value: d.overdue, hint: 'prazo vencido, ainda abertos', warn: d.overdue > 0 },
+    { label: 'Membros', value: d.members, hint: 'já entraram no Lab' },
   ]
   return (
     <>
-      <p className="lab-note">
-        Os números abaixo são um snapshot manual de {SNAPSHOT_DATE}, não monitoramento ao vivo.
-        Dado em tempo real entra nas fases Core e Infrastructure.
-      </p>
       <section className="lab-tiles" aria-label="Resumo">
         {tiles.map((t) => (
-          <article key={t.label} className="lab-card">
+          <article key={t.label} className={`lab-card ${t.warn ? 'is-warn' : ''}`}>
             <span className="mono lab-label">{t.label}</span>
             <strong className="lab-value">{t.value}</strong>
             <span className="lab-hint">{t.hint}</span>
@@ -23,17 +47,56 @@ export function Overview() {
         ))}
       </section>
 
-      <section aria-label="Roadmap">
-        <h2 className="lab-h2">Roadmap</h2>
-        <ol className="lab-road">
-          {roadmap.map((r, i) => (
-            <li key={r.name} className={i === CURRENT_PHASE ? 'is-now' : i < CURRENT_PHASE ? 'is-done' : undefined}>
-              <span className="mono lab-step">0{i + 1}</span>
-              <strong>{r.name}</strong>
-              <span className="lab-hint">{r.desc}</span>
+      <div className="lab-cols">
+        <section aria-label="Atualizados recentemente">
+          <h2 className="lab-h2">Atualizados recentemente</h2>
+          <ul className="lab-lines">
+            {d.recent.map((p) => (
+              <li key={p.id}>
+                <a href={`#/p/${p.slug}`} className="lab-line">
+                  <ProjectIcon project={p} size={28} />
+                  <span className="lab-line-main">{p.name}</span>
+                  <StatusBadge status={p.status} />
+                  <span className="mono lab-hint">{fmtDate(p.updated_at)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-label="Próximos prazos">
+          <h2 className="lab-h2">Próximos prazos</h2>
+          {d.deadlines.length === 0 ? (
+            <p className="lab-hint">Nenhum projeto aberto com prazo futuro.</p>
+          ) : (
+            <ul className="lab-lines">
+              {d.deadlines.map((p) => (
+                <li key={p.id}>
+                  <a href={`#/p/${p.slug}`} className="lab-line">
+                    <ProjectIcon project={p} size={28} />
+                    <span className="lab-line-main">{p.name}</span>
+                    <span className="mono lab-hint">{fmtDate(p.due_date)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <section aria-label="Projetos por status">
+        <h2 className="lab-h2">Por status</h2>
+        <ul className="lab-bars">
+          {Object.entries(STATUS).map(([id, s]) => (
+            <li key={id}>
+              <span>{s.label}</span>
+              <span className="lab-bar" aria-hidden="true">
+                <i style={{ width: `${(d.projects[id] / total) * 100}%` }} />
+              </span>
+              <span className="mono">{d.projects[id]}</span>
             </li>
           ))}
-        </ol>
+        </ul>
       </section>
     </>
   )

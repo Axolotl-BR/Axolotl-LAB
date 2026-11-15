@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from 'react'
+
+export type Person = { id: number; name: string; avatar: string | null; discord_id: string | null; role?: string }
+export type Project = {
+  id: number
+  slug: string
+  name: string
+  description: string
+  icon: string
+  color: string
+  category: string
+  status: string
+  priority: string
+  owner: Person | null
+  members: Person[]
+  tech: string[]
+  repo_url: string | null
+  due_date: string | null
+  created_at: string
+  updated_at: string
+}
+export type ProjectInput = Omit<Project, 'id' | 'slug' | 'owner' | 'members' | 'created_at' | 'updated_at'> & {
+  owner_id: number | null
+  member_ids: number[]
+}
+export type Overview = {
+  projects: Record<string, number>
+  overdue: number
+  members: number
+  recent: Project[]
+  deadlines: Project[]
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
+// o detalhe do FastAPI vem como texto (nossos erros) ou lista (422 de validação)
+function detail(body: unknown): string {
+  const d = (body as { detail?: unknown } | null)?.detail
+  if (typeof d === 'string') return d
+  if (Array.isArray(d)) return d.map((e) => (e as { msg?: string }).msg ?? '').filter(Boolean).join('; ')
+  return 'Algo deu errado.'
+}
+
+export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await fetch(path, {
+    method: init?.method ?? 'GET',
+    headers: init?.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+  })
+  const body = res.status === 204 ? null : await res.json().catch(() => null)
+  if (res.status === 401) window.location.reload() // sessão expirou: volta para a tela de login
+  if (!res.ok) throw new ApiError(res.status, detail(body))
+  return body as T
+}
+
+export type Remote<T> = { data: T | null; error: string | null; loading: boolean; reload: () => void }
+
+export function useApi<T>(path: string): Remote<T> {
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({
+    data: null,
+    error: null,
+    loading: true,
+  })
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    let alive = true
+    setState((s) => ({ ...s, loading: true, error: null }))
+    api<T>(path)
+      .then((data) => alive && setState({ data, error: null, loading: false }))
+      .catch((e: Error) => alive && setState({ data: null, error: e.message, loading: false }))
+    return () => {
+      alive = false
+    }
+  }, [path, tick])
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+  return { ...state, reload }
+}
+
+export const fmtDate = (iso: string | null) =>
+  iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('pt-BR') : '—'

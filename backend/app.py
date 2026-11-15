@@ -6,25 +6,25 @@ O token do Discord é usado uma vez para ler o perfil e jogado fora. A sessão d
 (cookie com token aleatório, só o hash é guardado), então dá para revogar. O cookie assinado do
 SessionMiddleware serve apenas para o `state` do OAuth.
 """
-import hashlib
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import db
 import security
+from deps import COOKIE, current_user, find_session, token_hash
 from models import Session, User, now
+from routes_projects import router as projects_router
 
 SESSION_DAYS = 7
-COOKIE = "lab_sid"
 
 DISCORD = "https://discord.com/api/v10"
 
@@ -55,14 +55,6 @@ class Settings:
 
 def is_team(settings: Settings, user_id: str, roles: list[str]) -> bool:
     return user_id in settings.allowed_ids or bool(settings.allowed_roles & set(roles))
-
-
-def token_hash(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def aware(d: datetime) -> datetime:
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # SQLite devolve datas sem fuso
 
 
 def discord_profile(settings: Settings, code: str) -> tuple[dict, list[str]]:
@@ -107,13 +99,8 @@ def create_app() -> FastAPI:
     engine = db.make_engine(settings.db_path)
     db.migrate(engine)
     Sessions = db.make_session_factory(engine)
-
-    def current_session(request: Request, dbs) -> Session | None:
-        token = request.cookies.get(COOKIE)
-        if not token:
-            return None
-        s = dbs.query(Session).filter_by(token_hash=token_hash(token)).one_or_none()
-        return s if s and aware(s.expires_at) > now() else None
+    app.state.Sessions = Sessions
+    app.include_router(projects_router)
 
     @app.get("/auth/login")
     def login(request: Request):
@@ -177,7 +164,7 @@ def create_app() -> FastAPI:
     def logout(request: Request):
         request.session.clear()
         with Sessions() as dbs:
-            s = current_session(request, dbs)
+            s = find_session(request, dbs)
             if s:
                 dbs.delete(s)
                 dbs.commit()
@@ -186,13 +173,8 @@ def create_app() -> FastAPI:
         return response
 
     @app.get("/api/me")
-    def me(request: Request):
-        with Sessions() as dbs:
-            s = current_session(request, dbs)
-            if not s:
-                raise HTTPException(status_code=401, detail="não autenticado")
-            u = s.user
-            return {"id": u.id, "discord_id": u.discord_id, "name": u.name, "avatar": u.avatar, "role": u.role}
+    def me(u: User = Depends(current_user)):
+        return {"id": u.id, "discord_id": u.discord_id, "name": u.name, "avatar": u.avatar, "role": u.role}
 
     # frontend compilado (produção): um processo só. Em dev o Vite serve e faz proxy.
     dist = Path(__file__).resolve().parent.parent / "dist"

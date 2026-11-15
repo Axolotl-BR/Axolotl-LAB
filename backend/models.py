@@ -1,7 +1,7 @@
 """Modelos. Datas em UTC. Papéis: ADMIN > MANAGER > MEMBER (checados no backend, nunca só no front)."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Index, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 ROLES = ("ADMIN", "MANAGER", "MEMBER")
@@ -44,3 +44,41 @@ class Session(Base):
     user_agent: Mapped[str | None] = mapped_column(String(200))
 
     user: Mapped[User] = relationship(back_populates="sessions")
+
+
+STATUSES = ("PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED")
+PRIORITIES = ("LOW", "MEDIUM", "HIGH", "URGENT")
+CATEGORIES = ("WEBSITE", "BOT", "DESIGN_SYSTEM", "TOOL", "GAME", "INFRA", "OTHER")
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+
+class Project(Base):
+    """Project Space. O slug nasce do nome e nunca muda (é o endereço da página). Arquivar = status ARCHIVED."""
+
+    __tablename__ = "projects"
+    __table_args__ = (Index("ix_projects_status", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(500), default="")
+    icon: Mapped[str] = mapped_column(String(30), default="folder")
+    color: Mapped[str] = mapped_column(String(7), default="#8F00FF")
+    category: Mapped[str] = mapped_column(String(20), default="OTHER")
+    status: Mapped[str] = mapped_column(String(12), default="PLANNING")
+    priority: Mapped[str] = mapped_column(String(10), default="MEDIUM")
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    tech: Mapped[list] = mapped_column(JSON, default=list)
+    repo_url: Mapped[str | None] = mapped_column(String(200))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+    owner: Mapped[User | None] = relationship()
+    members: Mapped[list[User]] = relationship(secondary="project_members", order_by="User.name")

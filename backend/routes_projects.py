@@ -1,0 +1,169 @@
+"""Projects (Project Spaces), lista de membros para os seletores e o resumo do Overview.
+
+Leitura: qualquer membro logado. Criar/editar/arquivar: ADMIN e MANAGER (checado aqui, no servidor).
+"""
+import re
+import unicodedata
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+from sqlalchemy import func, select
+
+from deps import aware, current_user, get_db, require_manager
+from models import CATEGORIES, PRIORITIES, STATUSES, Project, User
+
+router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+
+Status = Literal[STATUSES]  # type: ignore[valid-type]
+Priority = Literal[PRIORITIES]  # type: ignore[valid-type]
+Category = Literal[CATEGORIES]  # type: ignore[valid-type]
+Tech = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+REPO = re.compile(r"^https://github\.com/[\w.-]+/[\w.-]+/?$")
+OPEN = ("PLANNING", "ACTIVE", "ON_HOLD")  # ainda andando (prazo conta)
+
+
+class ProjectIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    icon: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,30}$")] = "folder"
+    color: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] = "#8F00FF"
+    category: Category = "OTHER"
+    status: Status = "PLANNING"
+    priority: Priority = "MEDIUM"
+    owner_id: int | None = None
+    member_ids: list[int] = Field(default_factory=list, max_length=50)
+    tech: list[Tech] = Field(default_factory=list, max_length=12)
+    repo_url: str | None = None
+    due_date: date | None = None
+
+    @field_validator("repo_url")
+    @classmethod
+    def _repo(cls, v):
+        if v in (None, ""):
+            return None
+        if not REPO.match(v):
+            raise ValueError("use o formato https://github.com/dono/repositorio")
+        return v.rstrip("/")
+
+
+class ProjectPatch(ProjectIn):
+    """Mesmos campos, todos opcionais: só o que vier no corpo é alterado (null limpa os anuláveis)."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None  # type: ignore[assignment]
+
+
+def slugify(name: str) -> str:
+    base = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", base).strip("-")[:50] or "projeto"
+
+
+def person(u: User | None):
+    return u and {"id": u.id, "name": u.name, "avatar": u.avatar, "discord_id": u.discord_id}
+
+
+def out(p: Project) -> dict:
+    return {
+        "id": p.id, "slug": p.slug, "name": p.name, "description": p.description, "icon": p.icon,
+        "color": p.color, "category": p.category, "status": p.status, "priority": p.priority,
+        "owner": person(p.owner), "members": [person(m) for m in p.members], "tech": p.tech,
+        "repo_url": p.repo_url, "due_date": p.due_date.isoformat() if p.due_date else None,
+        "created_at": aware(p.created_at).isoformat(), "updated_at": aware(p.updated_at).isoformat(),
+    }
+
+
+def users_by_ids(dbs, ids: list[int]) -> list[User]:
+    found = dbs.scalars(select(User).where(User.id.in_(set(ids)))).all() if ids else []
+    if len(found) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="membro inexistente")
+    return list(found)
+
+
+def get_project(dbs, slug: str) -> Project:
+    p = dbs.scalar(select(Project).where(Project.slug == slug))
+    if not p:
+        raise HTTPException(status_code=404, detail="projeto não encontrado")
+    return p
+
+
+@router.get("/members")
+def members(dbs=Depends(get_db)):
+    return [person(u) | {"role": u.role} for u in dbs.scalars(select(User).order_by(User.name))]
+
+
+@router.get("/projects")
+def list_projects(q: str = "", status: str = "", category: str = "", dbs=Depends(get_db)):
+    stmt = select(Project).order_by(Project.updated_at.desc())
+    if status in STATUSES:
+        stmt = stmt.where(Project.status == status)
+    else:  # arquivados só aparecem quando pedidos
+        stmt = stmt.where(Project.status != "ARCHIVED")
+    if category in CATEGORIES:
+        stmt = stmt.where(Project.category == category)
+    q = q.strip()[:80]
+    if q:
+        stmt = stmt.where(Project.name.icontains(q, autoescape=True) | Project.description.icontains(q, autoescape=True))
+    return [out(p) for p in dbs.scalars(stmt)]
+
+
+@router.post("/projects", status_code=201, dependencies=[Depends(require_manager)])
+def create_project(body: ProjectIn, dbs=Depends(get_db)):
+    base = slugify(body.name)
+    slug, n = base, 1
+    while dbs.scalar(select(Project.id).where(Project.slug == slug)):
+        n += 1
+        slug = f"{base}-{n}"
+    data = body.model_dump(exclude={"member_ids"})
+    p = Project(slug=slug, **data)
+    p.members = users_by_ids(dbs, body.member_ids)
+    if body.owner_id is not None:
+        users_by_ids(dbs, [body.owner_id])
+    dbs.add(p)
+    dbs.commit()
+    return out(p)
+
+
+@router.get("/projects/{slug}")
+def read_project(slug: str, dbs=Depends(get_db)):
+    return out(get_project(dbs, slug))
+
+
+@router.patch("/projects/{slug}", dependencies=[Depends(require_manager)])
+def update_project(slug: str, body: ProjectPatch, dbs=Depends(get_db)):
+    p = get_project(dbs, slug)
+    data = body.model_dump(exclude_unset=True)
+    if data.get("name") is None:
+        data.pop("name", None)
+    for key in ("description", "icon", "color", "category", "status", "priority", "tech"):
+        if key in data and data[key] is None:
+            data.pop(key)
+    if "member_ids" in data:
+        p.members = users_by_ids(dbs, data.pop("member_ids") or [])
+    if data.get("owner_id") is not None:
+        users_by_ids(dbs, [data["owner_id"]])
+    for k, v in data.items():
+        setattr(p, k, v)
+    dbs.commit()
+    return out(p)
+
+
+@router.get("/overview")
+def overview(dbs=Depends(get_db)):
+    today = date.today()
+    by_status = dict(dbs.execute(select(Project.status, func.count()).group_by(Project.status)).all())
+    live = Project.status.in_(OPEN)
+    overdue = dbs.scalar(select(func.count()).where(live, Project.due_date < today)) or 0
+    recent = dbs.scalars(
+        select(Project).where(Project.status != "ARCHIVED").order_by(Project.updated_at.desc()).limit(5)
+    ).all()
+    deadlines = dbs.scalars(
+        select(Project).where(live, Project.due_date >= today).order_by(Project.due_date).limit(5)
+    ).all()
+    return {
+        "projects": {s: by_status.get(s, 0) for s in STATUSES},
+        "overdue": overdue,
+        "members": dbs.scalar(select(func.count()).select_from(User)) or 0,
+        "recent": [out(p) for p in recent],
+        "deadlines": [out(p) for p in deadlines],
+    }

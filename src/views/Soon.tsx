@@ -1,9 +1,10 @@
-import { soon } from '../data/lab'
+import { navGroups, soon } from '../data/lab'
 
-export function Soon({ id }: { id: keyof typeof soon }) {
+export function Soon({ id }: { id: string }) {
+  const phase = navGroups.flatMap((g) => g.items).find((i) => i.id === id)?.phase
   return (
     <section className="lab-card lab-empty">
-      <span className="mono lab-label">fase futura</span>
+      <span className="mono lab-label">chega na {phase ?? 'próxima versão'}</span>
       <p>{soon[id]}</p>
     </section>
   )

@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react'
 import { Badge } from 'prism'
-import { nav, SNAPSHOT_DATE, type ViewId } from './data/lab'
+import { navGroups, SNAPSHOT_DATE, type ViewId } from './data/lab'
+import { ProjectForm } from './components/ProjectForm'
+import { ProjectIcon } from './components/ui'
 import { avatarUrl, useAuth, type Me } from './lib/auth'
+import { useApi, type Project } from './lib/api'
 import { Overview } from './views/Overview'
 import { Projects } from './views/Projects'
+import { ProjectSpace } from './views/ProjectSpace'
 import { Infra } from './views/Infra'
 import { Soon } from './views/Soon'
 import { Login } from './views/Login'
 
-const ids = nav.map((n) => n.id)
+const items = navGroups.flatMap((g) => g.items)
 
-function fromHash(): ViewId {
-  const h = window.location.hash.replace(/^#\/?/, '') as ViewId
-  return ids.includes(h) ? h : 'overview'
+// rotas por hash: #/overview, #/projects, #/p/<slug>, ...
+type Route = { view: ViewId } | { space: string }
+function fromHash(): Route {
+  const h = window.location.hash.replace(/^#\/?/, '')
+  if (h.startsWith('p/') && h.length > 2) return { space: decodeURIComponent(h.slice(2)) }
+  return { view: (items.find((i) => i.id === h)?.id ?? 'overview') as ViewId }
 }
 
 export function App() {
@@ -23,16 +30,23 @@ export function App() {
 }
 
 function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
-  const [view, setView] = useState<ViewId>(fromHash)
+  const [route, setRoute] = useState<Route>(fromHash)
+  const [form, setForm] = useState<{ project: Project | null } | null>(null)
+  const [version, setVersion] = useState(0) // sobe a cada gravação: recarrega listas e páginas
+  const canManage = me.role === 'ADMIN' || me.role === 'MANAGER'
 
   useEffect(() => {
-    const onHash = () => setView(fromHash())
+    const onHash = () => setRoute(fromHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  const current = nav.find((n) => n.id === view) ?? nav[0]
+  const spaces = useApi<Project[]>(`/api/projects?v=${version}`).data ?? []
   const avatar = avatarUrl(me)
+  const isSpace = 'space' in route
+  const current = !isSpace ? items.find((i) => i.id === route.view) : undefined
+  const title = isSpace ? 'Project Space' : (current?.label ?? 'Overview')
+  const openNew = () => setForm({ project: null })
 
   return (
     <div className="lab">
@@ -41,42 +55,95 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           <img className="lab-mark" src="/space.png" alt="" width={28} height={28} />
           <div>
             <strong>Axolotl Lab</strong>
-            <span className="mono">internal platform</span>
+            <span className="mono">private</span>
           </div>
         </div>
         <nav aria-label="Seções do Lab">
-          {nav.map((n) => (
-            <a
-              key={n.id}
-              href={`#/${n.id}`}
-              className={`lab-nav ${n.id === view ? 'is-active' : ''}`}
-              aria-current={n.id === view ? 'page' : undefined}
-            >
-              {n.label}
-              {n.phase === 'futuro' ? <span className="mono lab-soon">em breve</span> : null}
-            </a>
+          {navGroups.map((g) => (
+            <div key={g.title} className="lab-group">
+              <span className="mono lab-label lab-group-title">{g.title}</span>
+              {g.items.map((n) => (
+                <a
+                  key={n.id}
+                  href={`#/${n.id}`}
+                  className={`lab-nav ${!isSpace && route.view === n.id ? 'is-active' : ''}`}
+                  aria-current={!isSpace && route.view === n.id ? 'page' : undefined}
+                >
+                  {n.label}
+                  {n.phase ? <span className="mono lab-soon">{n.phase}</span> : null}
+                </a>
+              ))}
+            </div>
           ))}
+          <div className="lab-group">
+            <span className="mono lab-label lab-group-title">Project Spaces</span>
+            {spaces.length === 0 ? <span className="lab-hint lab-nav-empty">Nenhum projeto ainda</span> : null}
+            {spaces.map((p) => (
+              <a
+                key={p.id}
+                href={`#/p/${p.slug}`}
+                className={`lab-nav ${isSpace && route.space === p.slug ? 'is-active' : ''}`}
+                aria-current={isSpace && route.space === p.slug ? 'page' : undefined}
+              >
+                <span className="lab-nav-proj">
+                  <ProjectIcon project={p} size={20} />
+                  <span className="lab-clip">{p.name}</span>
+                </span>
+              </a>
+            ))}
+          </div>
         </nav>
         <div className="lab-user">
           {avatar ? <img src={avatar} alt="" width={28} height={28} /> : <span className="lab-user-dot" aria-hidden="true" />}
-          <span className="lab-user-name">{me.name}</span>
+          <span className="lab-user-name">
+            {me.name}
+            <span className="mono lab-soon">{me.role}</span>
+          </span>
           <button type="button" className="lab-logout mono" onClick={onLogout}>
             sair
           </button>
         </div>
-        <p className="mono lab-foot">v0.3.0 · login por Discord</p>
+        <p className="mono lab-foot">v0.4.0 · login por Discord</p>
       </aside>
 
       <main className="lab-main" id="conteudo">
-        <header className="lab-top">
-          <h1>{current.label}</h1>
-          <Badge label={`snapshot ${SNAPSHOT_DATE}`} tone="warning" size="sm" dot />
-        </header>
-        {view === 'overview' && <Overview />}
-        {view === 'projects' && <Projects />}
-        {view === 'infra' && <Infra />}
-        {(view === 'community' || view === 'alt' || view === 'website') && <Soon id={view} />}
+        {!isSpace && (
+          <header className="lab-top">
+            <h1>{title}</h1>
+            {route.view === 'infra' ? <Badge label={`snapshot ${SNAPSHOT_DATE}`} tone="warning" size="sm" dot /> : null}
+          </header>
+        )}
+        {isSpace ? (
+          <ProjectSpace
+            key={route.space}
+            slug={route.space}
+            canManage={canManage}
+            version={version}
+            onEdit={(p) => setForm({ project: p })}
+            onChanged={() => setVersion((v) => v + 1)}
+          />
+        ) : route.view === 'overview' ? (
+          <Overview key={version} canManage={canManage} onNew={openNew} />
+        ) : route.view === 'projects' ? (
+          <Projects canManage={canManage} onNew={openNew} version={version} />
+        ) : route.view === 'infra' ? (
+          <Infra />
+        ) : (
+          <Soon id={route.view} />
+        )}
       </main>
+
+      {form && (
+        <ProjectForm
+          project={form.project}
+          onClose={() => setForm(null)}
+          onSaved={(p) => {
+            setForm(null)
+            setVersion((v) => v + 1)
+            window.location.hash = `#/p/${p.slug}`
+          }}
+        />
+      )}
     </div>
   )
 }
