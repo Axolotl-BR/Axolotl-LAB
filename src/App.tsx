@@ -110,7 +110,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             sair
           </button>
         </div>
-        <p className="mono lab-foot">v0.4.4 · login por Discord</p>
+        <p className="mono lab-foot">v0.4.5 · login por Discord</p>
       </aside>
 
       <main className="lab-main" id="conteudo">
