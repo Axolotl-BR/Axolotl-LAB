@@ -4,6 +4,7 @@ O arquivo vive em DATABASE_PATH (padrão: data/lab.db na raiz). Fica fora do git
 um deploy não pode sobrescrever dados vivos. Sem backup automático: copie o arquivo (veja o README).
 """
 import os
+import sqlite3
 from pathlib import Path
 
 from alembic import command
@@ -45,3 +46,21 @@ def migrate(engine) -> None:
 
 def make_session_factory(engine):
     return sessionmaker(engine, expire_on_commit=False)
+
+
+def backup(engine, dest: Path) -> None:
+    """Cópia consistente do banco em andamento (API de backup do SQLite, segura com o WAL ativo).
+
+    Sai sem a tabela de sessões: o backup não deve carregar logins ativos. Restaurar = parar o app,
+    trocar data/lab.db pelo arquivo (apagando lab.db-wal e lab.db-shm) e subir de novo.
+    """
+    raw = engine.raw_connection()
+    try:
+        out = sqlite3.connect(dest)
+        raw.driver_connection.backup(out)
+        out.execute("DELETE FROM sessions")
+        out.commit()
+        out.execute("VACUUM")
+        out.close()
+    finally:
+        raw.close()

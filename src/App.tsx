@@ -32,11 +32,15 @@ export function App() {
 function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [route, setRoute] = useState<Route>(fromHash)
   const [form, setForm] = useState<{ project: Project | null } | null>(null)
+  const [navOpen, setNavOpen] = useState(false) // só importa no celular: a navegação recolhe
   const [version, setVersion] = useState(0) // sobe a cada gravação: recarrega listas e páginas
   const canManage = me.role === 'ADMIN' || me.role === 'MANAGER'
 
   useEffect(() => {
-    const onHash = () => setRoute(fromHash())
+    const onHash = () => {
+      setRoute(fromHash())
+      setNavOpen(false)
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -50,15 +54,18 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
 
   return (
     <div className="lab">
-      <aside className="lab-side">
+      <aside className={`lab-side ${navOpen ? 'is-open' : ''}`}>
         <div className="lab-brand">
           <img className="lab-mark" src="/space.png" alt="" width={28} height={28} />
           <div>
             <strong>Axolotl Lab</strong>
             <span className="mono">private</span>
           </div>
+          <button type="button" className="lab-menu mono" aria-expanded={navOpen} aria-controls="lab-nav" onClick={() => setNavOpen((o) => !o)}>
+            {navOpen ? 'fechar' : 'menu'}
+          </button>
         </div>
-        <nav aria-label="Seções do Lab">
+        <nav id="lab-nav" aria-label="Seções do Lab">
           {navGroups.map((g) => (
             <div key={g.title} className="lab-group">
               <span className="mono lab-label lab-group-title">{g.title}</span>
@@ -103,7 +110,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             sair
           </button>
         </div>
-        <p className="mono lab-foot">v0.4.0 · login por Discord</p>
+        <p className="mono lab-foot">v0.4.1 · login por Discord</p>
       </aside>
 
       <main className="lab-main" id="conteudo">

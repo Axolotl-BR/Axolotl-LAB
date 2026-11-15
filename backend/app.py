@@ -8,19 +8,21 @@ SessionMiddleware serve apenas para o `state` do OAuth.
 """
 import os
 import secrets
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import db
 import security
-from deps import COOKIE, current_user, find_session, token_hash
+from deps import COOKIE, current_user, find_session, require_admin, token_hash
 from models import Session, User, now
 from routes_projects import router as projects_router
 
@@ -175,6 +177,17 @@ def create_app() -> FastAPI:
     @app.get("/api/me")
     def me(u: User = Depends(current_user)):
         return {"id": u.id, "discord_id": u.discord_id, "name": u.name, "avatar": u.avatar, "role": u.role}
+
+    @app.get("/api/admin/backup", dependencies=[Depends(require_admin)])
+    def download_backup():
+        """Snapshot do banco para guardar fora da ShardCloud (só ADMIN). Ver db.backup."""
+        tmp = Path(tempfile.mkdtemp()) / "lab-backup.db"
+        db.backup(engine, tmp)
+        stamp = now().strftime("%Y%m%d-%H%M%S")
+        return FileResponse(
+            tmp, media_type="application/octet-stream", filename=f"lab-backup-{stamp}.db",
+            background=BackgroundTask(lambda: (tmp.unlink(missing_ok=True), tmp.parent.rmdir())),
+        )
 
     # frontend compilado (produção): um processo só. Em dev o Vite serve e faz proxy.
     dist = Path(__file__).resolve().parent.parent / "dist"

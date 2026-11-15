@@ -188,3 +188,33 @@ def test_post_de_outra_origem_e_recusado(client):
 def test_rate_limit_nas_rotas_de_auth(client):
     codes = [client.get("/auth/callback").status_code for _ in range(35)]
     assert codes[0] == 303 and codes[-1] == 429
+
+
+def test_usuario_nega_no_discord_volta_para_login_com_erro(client):
+    state = start(client)
+    r = client.get(f"/auth/callback?error=access_denied&state={state}")
+    assert r.headers["location"] == "/?erro=login"
+    assert client.get("/api/me").status_code == 401
+
+
+def test_falha_de_rede_no_discord_nao_cria_sessao(client, monkeypatch):
+    import httpx
+
+    def boom(settings, code):
+        raise httpx.ConnectError("discord fora do ar")
+
+    monkeypatch.setattr(lab, "discord_profile", boom)
+    r = client.get(f"/auth/callback?code=abc&state={start(client)}")
+    assert r.headers["location"] == "/?erro=login"
+    assert client.get("/api/me").status_code == 401
+
+
+def test_discord_responde_erro_http_no_token(client, monkeypatch):
+    import httpx
+
+    def recusa(settings, code):
+        raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://x"), response=httpx.Response(429))
+
+    monkeypatch.setattr(lab, "discord_profile", recusa)
+    r = client.get(f"/auth/callback?code=abc&state={start(client)}")
+    assert r.headers["location"] == "/?erro=login"

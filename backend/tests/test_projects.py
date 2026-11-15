@@ -154,3 +154,28 @@ def test_overview_conta_do_banco(manager):
 def test_csrf_origem_externa_no_post(manager):
     r = manager.post("/api/projects", json={"name": "X"}, headers={"origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_backup_so_para_admin(admin, manager, member):
+    assert member.get("/api/admin/backup").status_code == 403
+    assert manager.get("/api/admin/backup").status_code == 403
+    assert TestClient(lab.create_app()).get("/api/admin/backup").status_code == 401
+    r = admin.get("/api/admin/backup")
+    assert r.status_code == 200 and r.content.startswith(b"SQLite format 3")
+    assert "lab-backup-" in r.headers["content-disposition"]
+
+
+def test_backup_restaura_dados_e_nao_leva_sessoes(admin, monkeypatch, tmp_path):
+    admin.post("/api/projects", json={"name": "ALT Bot", "tech": ["Python"]})
+    saved = tmp_path / "restore.db"
+    saved.write_bytes(admin.get("/api/admin/backup").content)
+
+    # restaurar = apontar o app para o arquivo do backup
+    monkeypatch.setenv("DATABASE_PATH", str(saved))
+    novo = TestClient(lab.create_app())
+    con = sqlite3.connect(saved)
+    assert con.execute("select count(*) from sessions").fetchone()[0] == 0
+    assert con.execute("select name from projects").fetchall() == [("ALT Bot",)]
+    assert con.execute("select count(*) from users").fetchone()[0] == 1
+    con.close()
+    assert novo.get("/api/projects").status_code == 401  # login antigo não vem junto

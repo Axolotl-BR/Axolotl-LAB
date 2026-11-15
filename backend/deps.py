@@ -41,3 +41,9 @@ def require_manager(user: User = Depends(current_user)) -> User:
     if user.role not in ("ADMIN", "MANAGER"):
         raise HTTPException(status_code=403, detail="sem permissão")
     return user
+
+
+def require_admin(user: User = Depends(current_user)) -> User:
+    if user.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="sem permissão")
+    return user

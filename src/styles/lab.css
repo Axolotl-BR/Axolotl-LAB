@@ -48,7 +48,7 @@ a {
 
 .lab {
   display: grid;
-  grid-template-columns: var(--lab-side) 1fr;
+  grid-template-columns: var(--lab-side) minmax(0, 1fr); /* minmax(0,…): a tabela rola dentro do wrap, não alarga a página */
   min-height: 100vh;
 }
 
@@ -315,7 +315,8 @@ a {
 
 @media (max-width: 860px) {
   .lab {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start; /* sem isso as linhas esticam e a barra de topo ganha um vão */
   }
   .lab-side {
     position: static;
@@ -339,7 +340,7 @@ a {
 }
 
 /* ── v0.4.0: workspace, tabela, project space, formulário ── */
-.lab-main { max-width: 1180px; }
+.lab-main { max-width: 1180px; min-width: 0; }
 .lab-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
 .lab-group-title { padding: 0 12px 6px; }
 .lab-side nav { overflow-y: auto; flex: 1; min-height: 0; }
@@ -398,7 +399,16 @@ a {
 .lab-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .lab-date { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--radius-md, 12px); border: 1px solid var(--border-default, #2a2a35); background: var(--surface, #101015); color: inherit; font: inherit; color-scheme: dark; }
 
+.lab-menu { display: none; margin-left: auto; padding: 6px 12px; border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-sm, 8px); background: none; color: var(--text-secondary, #b4b4c0); font-size: 12px; cursor: pointer; }
+.lab-menu:focus-visible { outline: 2px solid var(--prism-primary-hover, #a34aff); outline-offset: 2px; }
+
 @media (max-width: 860px) {
+  .lab-side { padding: 12px 16px; gap: 12px; }
+  .lab-menu { display: inline-flex; }
+  .lab-side nav, .lab-side .lab-user { display: none; }
+  .lab-side.is-open nav { display: flex; max-height: 60vh; }
+  .lab-side.is-open .lab-user { display: flex; }
+  .lab-main { padding: 20px 16px; }
   .lab-toolbar { grid-template-columns: 1fr; }
   .lab-grid2 { grid-template-columns: 1fr; }
   .lab-side nav { flex-direction: column; flex-wrap: nowrap; max-height: 50vh; }
