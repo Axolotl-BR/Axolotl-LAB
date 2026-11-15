@@ -22,14 +22,12 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import db
 import security
+from access import DISCORD, is_team  # noqa: F401  (is_team é reexportado para os testes)
 from deps import COOKIE, current_user, find_session, require_admin, token_hash
 from models import Session, User, now
 from routes_projects import router as projects_router
 
-SESSION_DAYS = 7
-
-DISCORD = "https://discord.com/api/v10"
-
+SESSION_DAYS = 1  # curta de propósito: o login volta sozinho (prompt=none) e reavalia os cargos
 
 def env_list(name: str) -> set[str]:
     return {x.strip() for x in os.environ.get(name, "").split(",") if x.strip()}
@@ -47,16 +45,14 @@ class Settings:
         self.guild_id = os.environ.get("DISCORD_GUILD_ID", "994118849731506306")
         self.allowed_ids = env_list("LAB_ALLOWED_IDS")
         self.allowed_roles = env_list("LAB_ALLOWED_ROLE_IDS")
+        # opcional: com o token do bot, os cargos são relidos do Discord a cada 5 min (revogação rápida)
+        self.bot_token = os.environ.get("DISCORD_BOT_TOKEN", "")
         self.cookie_secure = os.environ.get("COOKIE_SECURE", "0") == "1"
         self.db_path = db.database_path()
 
     @property
     def redirect_uri(self) -> str:
         return f"{self.public_url}/auth/callback"
-
-
-def is_team(settings: Settings, user_id: str, roles: list[str]) -> bool:
-    return user_id in settings.allowed_ids or bool(settings.allowed_roles & set(roles))
 
 
 def discord_profile(settings: Settings, code: str) -> tuple[dict, list[str]]:
@@ -92,10 +88,11 @@ def create_app() -> FastAPI:
         SessionMiddleware,
         secret_key=settings.secret_key,
         session_cookie="lab_session",
-        max_age=60 * 60 * 24 * 7,
+        max_age=60 * 10,  # só guarda o state do OAuth durante o login
         same_site="lax",
         https_only=settings.cookie_secure,
     )
+    app.state.settings = settings
     security.install(app, settings.public_url)
 
     engine = db.make_engine(settings.db_path)
@@ -141,6 +138,8 @@ def create_app() -> FastAPI:
             u.name = user.get("global_name") or user["username"]
             u.avatar = user.get("avatar")
             u.last_login_at = now()
+            u.discord_roles = roles
+            u.roles_checked_at = now()
             # IDs do LAB_ALLOWED_IDS são os admins; o cargo de quem já existe nunca é rebaixado aqui
             if user["id"] in settings.allowed_ids:
                 u.role = "ADMIN"

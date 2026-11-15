@@ -24,6 +24,9 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100))
     avatar: Mapped[str | None] = mapped_column(String(64))
     role: Mapped[str] = mapped_column(String(10), default="MEMBER")
+    # cargos do Discord na última leitura (login ou sync); base da revalidação de acesso
+    discord_roles: Mapped[list] = mapped_column(JSON, default=list)
+    roles_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

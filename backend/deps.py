@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
 
+from access import is_team, sync_roles
 from models import Session, User, now
 
 COOKIE = "lab_sid"
@@ -34,7 +35,18 @@ def current_user(request: Request, dbs=Depends(get_db)) -> User:
     s = find_session(request, dbs)
     if not s:
         raise HTTPException(status_code=401, detail="não autenticado")
-    return s.user
+    u, cfg = s.user, request.app.state.settings
+    sync_roles(cfg, u)
+    if not is_team(cfg, u.discord_id or "", u.discord_roles or []):
+        # perdeu o acesso (saiu da lista ou perdeu o cargo): derruba todas as sessões da pessoa agora
+        dbs.query(Session).filter_by(user_id=u.id).delete()
+        dbs.commit()
+        raise HTTPException(status_code=401, detail="acesso revogado")
+    # shortcut: ADMIN só nasce de LAB_ALLOWED_IDS (não há tela de cargos ainda); reavaliar na 0.8.0
+    if u.role == "ADMIN" and u.discord_id not in cfg.allowed_ids:
+        u.role = "MEMBER"
+    dbs.commit()
+    return u
 
 
 def require_manager(user: User = Depends(current_user)) -> User:
