@@ -1,0 +1,275 @@
+/* AXOLOTL LAB — casca da plataforma interna.
+   Cor, tipo, espaço e raio vêm do Prism ('prism/styles.css'); aqui só layout e o clima celestial. */
+
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: dark;
+  --lab-side: 248px;
+}
+
+html {
+  background: #09090d;
+}
+
+body {
+  min-height: 100vh;
+  color: var(--text-primary, #f0f0f4);
+  font-family: var(--font-sans, 'Inter', system-ui, sans-serif);
+  /* céu: brilho roxo no topo + estrelas fixas e estáticas (sem animação) */
+  background-color: #09090d;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1px 1px at 33% 72%, rgba(255, 255, 255, 0.35), transparent),
+    radial-gradient(1.5px 1.5px at 58% 34%, rgba(179, 102, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 76% 12%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1px 1px at 88% 66%, rgba(255, 255, 255, 0.3), transparent),
+    radial-gradient(1px 1px at 22% 46%, rgba(255, 255, 255, 0.25), transparent),
+    radial-gradient(1.5px 1.5px at 46% 88%, rgba(179, 102, 255, 0.45), transparent),
+    radial-gradient(60% 40% at 20% -8%, rgba(143, 0, 255, 0.22), transparent);
+  background-size: 420px 420px, 420px 420px, 420px 420px, 420px 420px, 420px 420px, 420px 420px, 420px 420px, 100% 100%;
+  background-attachment: fixed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.lab {
+  display: grid;
+  grid-template-columns: var(--lab-side) 1fr;
+  min-height: 100vh;
+}
+
+/* ── barra lateral ── */
+.lab-side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 16px;
+  border-right: 1px solid var(--border-subtle, #20202a);
+  background: color-mix(in srgb, #09090d 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+.lab-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+}
+.lab-brand strong {
+  display: block;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+.lab-brand .mono {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted, #90909d);
+}
+.lab-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #b366ff, #8f00ff 55%, #3b0a66);
+  box-shadow: 0 0 0 1px rgba(179, 102, 255, 0.4);
+}
+.lab-side nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lab-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 8px);
+  color: var(--text-secondary, #b4b4c0);
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: background-color 150ms ease-in-out, color 150ms ease-in-out;
+}
+.lab-nav:hover {
+  background: var(--surface-hover, #17171e);
+  color: var(--text-primary, #f0f0f4);
+}
+.lab-nav.is-active {
+  background: var(--surface-hover, #17171e);
+  color: var(--text-primary, #f0f0f4);
+  box-shadow: inset 2px 0 0 var(--prism-primary, #8f00ff);
+}
+.lab-nav:focus-visible {
+  outline: 2px solid var(--prism-primary-hover, #a34aff);
+  outline-offset: 2px;
+}
+.lab-soon {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted, #90909d);
+}
+.lab-foot {
+  margin-top: auto;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text-muted, #90909d);
+}
+
+/* ── conteúdo ── */
+.lab-main {
+  padding: clamp(24px, 4vw, 48px);
+  max-width: 1040px;
+  width: 100%;
+}
+.lab-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.lab-top h1 {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  letter-spacing: -0.02em;
+}
+.lab-note {
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent);
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, #f59e0b 8%, transparent);
+  color: var(--text-secondary, #b4b4c0);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.lab-card {
+  border: 1px solid var(--border-subtle, #20202a);
+  border-radius: var(--radius-lg, 16px);
+  background: color-mix(in srgb, var(--surface, #101015) 90%, transparent);
+  padding: 20px;
+}
+.lab-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 36px;
+}
+.lab-tiles .lab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lab-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted, #90909d);
+}
+.lab-value {
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+}
+.lab-hint {
+  color: var(--text-secondary, #b4b4c0);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.lab-h2 {
+  font-size: 1.1rem;
+  margin-bottom: 14px;
+}
+.lab-h3 {
+  font-size: 1.05rem;
+  margin-bottom: 4px;
+}
+
+.lab-road {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.lab-road li {
+  display: grid;
+  grid-template-columns: 40px 140px 1fr;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-subtle, #20202a);
+  border-radius: var(--radius-md, 12px);
+  opacity: 0.6;
+}
+.lab-road li.is-now {
+  opacity: 1;
+  border-color: var(--prism-primary, #8f00ff);
+}
+.lab-road li.is-done {
+  opacity: 0.85;
+}
+.lab-step {
+  color: var(--prism-primary-hover, #a34aff);
+  font-size: 12px;
+}
+
+.lab-list {
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+.lab-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lab-row .lab-hint {
+  margin-top: 8px;
+}
+.lab-empty {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+}
+
+@media (max-width: 860px) {
+  .lab {
+    grid-template-columns: 1fr;
+  }
+  .lab-side {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle, #20202a);
+  }
+  .lab-side nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .lab-foot {
+    display: none;
+  }
+  .lab-road li {
+    grid-template-columns: 32px 1fr;
+  }
+  .lab-road .lab-hint {
+    grid-column: 2;
+  }
+}
