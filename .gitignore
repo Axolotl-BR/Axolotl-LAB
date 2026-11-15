@@ -1,5 +1,5 @@
 node_modules
-dist
+# dist/ É versionado de propósito: o deploy automático da ShardCloud (Python) não roda npm build
 *.log
 .DS_Store
 *.local
