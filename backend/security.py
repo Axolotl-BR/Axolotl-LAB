@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 # o front não usa script inline nem fonte externa; avatar vem do CDN do Discord
 CSP = (
@@ -57,6 +57,8 @@ def install(app, public_url: str, *, auth_limit: int = 30) -> None:
         if request.url.path.startswith("/auth/") and not limiter.allow(
             f"auth:{client_ip(request)}", auth_limit, 60
         ):
+            if request.method == "GET":  # o navegador navega até /auth/*: volta para a tela de login com aviso
+                return RedirectResponse("/?erro=limite", status_code=303)
             return JSONResponse({"detail": "muitas tentativas, aguarde um minuto"}, status_code=429)
         # CSRF: navegador sempre manda Origin em requisição que muda estado; se vier de outro site, recusa
         origin = request.headers.get("origin")

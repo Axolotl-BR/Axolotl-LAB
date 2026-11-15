@@ -3,6 +3,8 @@ import { Button } from 'prism'
 const erros: Record<string, string> = {
   sem_acesso: 'Sua conta do Discord não está na lista da equipe do Lab.',
   login: 'Não deu pra entrar. Tenta de novo.',
+  config: 'O login com Discord ainda não foi configurado neste servidor (falta o Client Secret).',
+  limite: 'Muitas tentativas seguidas. Espere um minuto e tente de novo.',
 }
 
 export function Login() {

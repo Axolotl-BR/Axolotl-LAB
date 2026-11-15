@@ -112,12 +112,13 @@ def test_sem_listas_configuradas_ninguem_entra(monkeypatch):
     assert lab.is_team(s, "111", ["999"]) is False
 
 
-def test_login_sem_credenciais_do_discord_da_503(monkeypatch):
+def test_login_sem_credenciais_do_discord_volta_para_a_tela_de_login(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "x" * 40)
     monkeypatch.delenv("DISCORD_CLIENT_ID", raising=False)
     monkeypatch.delenv("DISCORD_CLIENT_SECRET", raising=False)
     c = TestClient(lab.create_app(), follow_redirects=False)
-    assert c.get("/auth/login").status_code == 503
+    r = c.get("/auth/login")
+    assert r.status_code == 303 and r.headers["location"] == "/?erro=config"
 
 
 def test_secret_key_curta_derruba_o_app(monkeypatch):
@@ -186,8 +187,9 @@ def test_post_de_outra_origem_e_recusado(client):
 
 
 def test_rate_limit_nas_rotas_de_auth(client):
-    codes = [client.get("/auth/callback").status_code for _ in range(35)]
-    assert codes[0] == 303 and codes[-1] == 429
+    last = [client.get("/auth/callback") for _ in range(35)][-1]
+    assert last.status_code == 303 and last.headers["location"] == "/?erro=limite"
+    assert client.post("/auth/logout").status_code == 429  # fora de navegação continua JSON
 
 
 def test_usuario_nega_no_discord_volta_para_login_com_erro(client):
