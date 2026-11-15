@@ -85,6 +85,8 @@ def create_app() -> FastAPI:
 
     @app.get("/auth/login")
     def login(request: Request):
+        if not settings.client_id or not settings.client_secret:
+            raise HTTPException(status_code=503, detail="login ainda não configurado")
         state = secrets.token_urlsafe(24)
         request.session["state"] = state
         query = urlencode(

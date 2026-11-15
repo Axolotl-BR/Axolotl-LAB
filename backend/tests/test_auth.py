@@ -106,6 +106,14 @@ def test_sem_listas_configuradas_ninguem_entra(monkeypatch):
     assert lab.is_team(s, "111", ["999"]) is False
 
 
+def test_login_sem_credenciais_do_discord_da_503(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "x" * 40)
+    monkeypatch.delenv("DISCORD_CLIENT_ID", raising=False)
+    monkeypatch.delenv("DISCORD_CLIENT_SECRET", raising=False)
+    c = TestClient(lab.create_app(), follow_redirects=False)
+    assert c.get("/auth/login").status_code == 503
+
+
 def test_secret_key_curta_derruba_o_app(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "curta")
     with pytest.raises(RuntimeError):

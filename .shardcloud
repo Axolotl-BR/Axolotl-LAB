@@ -1,0 +1,7 @@
+DISPLAY_NAME=LAB
+DESCRIPTION=Axolotl Lab - plataforma interna do Axolotl BR
+MAIN=main.py
+MEMORY=512
+VERSION=recommended
+SUBDOMAIN=lab-axolotl-br
+LANGUAGE=python
