@@ -23,7 +23,7 @@ export function Invite({ token }: { token: string }) {
     try {
       await api(`/auth/invite/${encodeURIComponent(token)}`, {
         method: 'POST',
-        body: reset ? { password } : { name, email: data?.email ?? email, password },
+        body: reset ? { password, ...(data?.email ? {} : { email }) } : { name, email: data?.email ?? email, password },
       })
       window.location.replace('/')
     } catch (err) {
@@ -52,16 +52,20 @@ export function Invite({ token }: { token: string }) {
         <>
           <header className="auth-head">
             <span className="auth-kicker mono">{reset ? 'redefinir senha' : `Lab Access · ${data.role.toLowerCase()}`}</span>
-            <h1>{reset ? `Oi, ${data.name}` : 'Criar seu Lab ID'}</h1>
+            <h1>{reset ? (data.email ? `Oi, ${data.name}` : 'Seu Lab ID de admin') : 'Criar seu Lab ID'}</h1>
             <p>
               {reset
-                ? 'Escolha uma senha nova. Os logins abertos com a senha antiga caem.'
+                ? data.email
+                  ? 'Escolha uma senha nova. Os logins abertos com a senha antiga caem.'
+                  : 'Defina o e-mail e a senha para entrar no Lab sem depender do Discord.'
                 : 'Você foi convidado para o Axolotl Lab. O link vale uma vez só.'}
             </p>
           </header>
           <form className="auth-form" onSubmit={submit}>
-            {reset ? (
-              <input type="email" hidden readOnly value={data.email ?? ''} autoComplete="username" />
+            {reset && data.email ? (
+              <input type="email" hidden readOnly value={data.email} autoComplete="username" />
+            ) : reset ? (
+              <AuthField label="E-mail" type="email" value={email} onChange={setEmail} autoComplete="username" placeholder="voce@axolotl.br" hint="É com ele que você vai entrar." />
             ) : (
               <>
                 <AuthField label="Seu nome" value={name} onChange={setName} autoComplete="name" placeholder="Como a equipe te chama" />

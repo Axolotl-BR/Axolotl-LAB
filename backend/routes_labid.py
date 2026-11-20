@@ -2,6 +2,7 @@
 
 - Conta só nasce de convite: um ADMIN gera um link de uso único (7 dias) já com o papel (MANAGER ou MEMBER).
 - Esqueceu a senha: um ADMIN gera um link de redefinição (24 h). O Lab não envia e-mail; o admin repassa o link.
+- Primeiro acesso do admin sem Discord: `python backend/lab_admin.py admin-link` no servidor gera o mesmo link.
 - ADMIN continua nascendo só de LAB_ALLOWED_IDS (SPEC-0.5.0 §2): quem é admin pelo Discord pode criar o
   próprio Lab ID em "Meu Lab ID" e passar a entrar sem o Discord.
 - Senha com scrypt (biblioteca padrão), sal aleatório; o token do link só existe na URL, aqui fica o hash.
@@ -161,6 +162,12 @@ def accept_invite(token: str, body: Signup, request: Request, dbs=Depends(get_db
     inv = valid_invite(dbs, token)
     if inv.kind == "RESET":
         u = inv.user
+        if not u.email:  # conta sem Lab ID ainda (ex.: admin do Discord pelo lab_admin.py): o link também define o e-mail
+            if not body.email:
+                raise HTTPException(status_code=422, detail="informe o e-mail")
+            if email_taken(dbs, body.email):
+                raise HTTPException(status_code=409, detail="já existe uma conta com este e-mail")
+            u.email = body.email
         dbs.query(Session).filter_by(user_id=u.id).delete()  # senha nova derruba os logins antigos
         u.password_hash = hash_password(body.password)
     else:

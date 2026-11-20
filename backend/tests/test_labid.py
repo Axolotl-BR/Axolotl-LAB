@@ -167,3 +167,35 @@ def test_csrf_no_login_por_senha(app):
 
 def test_link_expira_em_24h_na_redefinicao():
     assert routes_labid.RESET_HOURS == 24 and timedelta(days=routes_labid.INVITE_DAYS) == timedelta(days=7)
+
+
+def test_admin_link_sem_discord(app, monkeypatch):
+    import lab_admin
+
+    url = lab_admin.admin_link()  # LAB_ALLOWED_IDS=111 nos testes
+    tok = token(url)
+    info = TestClient(app).get(f"/auth/invite/{tok}").json()
+    assert (info["kind"], info["email"]) == ("RESET", None)
+    c = TestClient(app)
+    assert c.post(f"/auth/invite/{tok}", json={"password": "senha-do-dono-1"}).status_code == 422  # falta e-mail
+    assert c.post(f"/auth/invite/{tok}", json={"password": "senha-do-dono-1", "email": "dono@axolotl.br"}).status_code == 200
+    me = c.get("/api/me").json()
+    assert (me["role"], me["discord_id"], me["email"], me["has_lab_id"]) == ("ADMIN", "111", "dono@axolotl.br", True)
+    t = TestClient(app)
+    assert t.post("/auth/password", json={"email": "dono@axolotl.br", "password": "senha-do-dono-1"}).status_code == 200
+
+
+def test_admin_link_recusa_id_fora_da_lista(app):
+    import lab_admin
+
+    with pytest.raises(SystemExit):
+        lab_admin.admin_link("999999")
+
+
+def test_admin_link_reaproveita_conta_do_discord(app, admin):
+    import lab_admin
+
+    uid = admin.get("/api/me").json()["id"]
+    c = TestClient(app)
+    c.post(f"/auth/invite/{token(lab_admin.admin_link())}", json={"password": "senha-do-dono-1", "email": "dono@axolotl.br"})
+    assert c.get("/api/me").json()["id"] == uid
