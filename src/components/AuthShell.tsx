@@ -11,7 +11,7 @@ export function AuthShell({ step, children }: { step: 1 | 2 | 3; children: React
       <aside className="auth-panel" aria-label="Axolotl Lab">
         <div className="auth-panel-body">
           <span className="auth-brand">
-            <img src="/logo.png" alt="" width={28} height={28} />
+            <img src="/space.png" alt="" width={28} height={28} />
             <span>
               LAB <span className="auth-brand-sub">Axolotl BR</span>
             </span>

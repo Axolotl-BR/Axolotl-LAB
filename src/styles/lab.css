@@ -73,7 +73,6 @@ a {
 .lab-mark {
   display: block;
   border-radius: 6px;
-  image-rendering: pixelated;
 }
 
 /* ── usuário logado ── */

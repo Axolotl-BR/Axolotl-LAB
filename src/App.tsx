@@ -68,7 +68,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
     <div className="lab">
       <aside className={`lab-side ${navOpen ? 'is-open' : ''}`}>
         <div className="lab-brand">
-          <img className="lab-mark" src="/logo.png" alt="Axolotl BR" width={32} height={32} />
+          <img className="lab-mark" src="/space.png" alt="" width={32} height={32} />
           <div>
             <strong>LAB</strong>
             <span className="mono">Axolotl BR</span>
