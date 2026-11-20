@@ -29,6 +29,13 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
   COMPLETED: { label: 'Completed', tone: 'brand' },
   ARCHIVED: { label: 'Archived', tone: 'neutral' },
 }
+export const TASK_STATUS: Record<string, { label: string; tone: Tone }> = {
+  BACKLOG: { label: 'Backlog', tone: 'neutral' },
+  TODO: { label: 'A fazer', tone: 'neutral' },
+  IN_PROGRESS: { label: 'Em andamento', tone: 'info' },
+  IN_REVIEW: { label: 'Em revisão', tone: 'warning' },
+  DONE: { label: 'Feito', tone: 'success' },
+}
 export const PRIORITY: Record<string, { label: string; tone: Tone }> = {
   LOW: { label: 'Low', tone: 'neutral' },
   MEDIUM: { label: 'Medium', tone: 'info' },
@@ -70,7 +77,7 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; pha
     items: [
       { id: 'overview', label: 'Overview' },
       { id: 'projects', label: 'All Projects' },
-      { id: 'tasks', label: 'My Tasks', phase: '0.5.0' },
+      { id: 'tasks', label: 'My Tasks' },
       { id: 'ideas', label: 'Ideas & Improvements', phase: '0.7.0' },
       { id: 'activity', label: 'Activity', phase: '0.8.0' },
     ],
@@ -87,7 +94,6 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; pha
 ]
 
 export const soon: Record<string, string> = {
-  tasks: 'Tarefas atribuídas a você, com Kanban e lista, dentro dos projetos.',
   ideas: 'Sugestões e melhorias da equipe, com comentários e conversão em tarefa.',
   activity: 'Histórico do que mudou no Lab, gerado pelo servidor.',
   members: 'Gerenciamento de membros, cargos e convites privados.',

@@ -2,17 +2,20 @@ import { useState } from 'react'
 import { Badge, Button, useToast } from 'prism'
 import { Archive, ExternalLink, Pencil, RotateCcw } from 'lucide-react'
 import { CATEGORY } from '../data/lab'
+import { TaskBoard } from '../components/TaskBoard'
 import { Async, PersonChip, PriorityBadge, ProjectIcon, StatusBadge } from '../components/ui'
 import { api, fmtDate, useApi, type Project } from '../lib/api'
 
 export function ProjectSpace({
   slug,
+  meId,
   canManage,
   version,
   onEdit,
   onChanged,
 }: {
   slug: string
+  meId: number
   canManage: boolean
   version: number
   onEdit: (p: Project) => void
@@ -110,9 +113,13 @@ export function ProjectSpace({
             </div>
           </dl>
 
-          <p className="lab-hint">
-            Tasks, Documentation, Releases e Activity deste projeto chegam nas próximas versões (0.5.0 a 0.8.0).
-          </p>
+          <TaskBoard
+            slug={p.slug}
+            meId={meId}
+            canManage={canManage}
+            archived={p.status === 'ARCHIVED'}
+            canCreate={p.status !== 'ARCHIVED' && (canManage || p.owner?.id === meId || p.members.some((m) => m.id === meId))}
+          />
         </>
       )}
     </Async>

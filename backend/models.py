@@ -85,3 +85,30 @@ class Project(Base):
 
     owner: Mapped[User | None] = relationship()
     members: Mapped[list[User]] = relationship(secondary="project_members", order_by="User.name")
+
+
+TASK_STATUSES = ("BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE")
+
+
+class Task(Base):
+    """Tarefa de um Project Space. Apagar o projeto apaga as tarefas; apagar a pessoa só limpa o responsável."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (Index("ix_tasks_project_id", "project_id"), Index("ix_tasks_assignee_id", "assignee_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(String(5000), default="")
+    status: Mapped[str] = mapped_column(String(12), default="TODO")
+    priority: Mapped[str] = mapped_column(String(10), default="MEDIUM")
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+    project: Mapped[Project] = relationship()
+    assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
+    created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id])

@@ -9,6 +9,7 @@ import { Overview } from './views/Overview'
 import { Projects } from './views/Projects'
 import { ProjectSpace } from './views/ProjectSpace'
 import { Infra } from './views/Infra'
+import { MyTasks } from './views/MyTasks'
 import { Soon } from './views/Soon'
 import { Login } from './views/Login'
 
@@ -110,7 +111,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             sair
           </button>
         </div>
-        <p className="mono lab-foot">v0.4.6 · login por Discord</p>
+        <p className="mono lab-foot">v0.5.0-alpha.1 · login por Discord</p>
       </aside>
 
       <main className="lab-main" id="conteudo">
@@ -124,6 +125,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           <ProjectSpace
             key={route.space}
             slug={route.space}
+            meId={me.id}
             canManage={canManage}
             version={version}
             onEdit={(p) => setForm({ project: p })}
@@ -133,6 +135,8 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           <Overview key={version} canManage={canManage} onNew={openNew} />
         ) : route.view === 'projects' ? (
           <Projects canManage={canManage} onNew={openNew} version={version} />
+        ) : route.view === 'tasks' ? (
+          <MyTasks canManage={canManage} />
         ) : route.view === 'infra' ? (
           <Infra />
         ) : (

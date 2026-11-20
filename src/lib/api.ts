@@ -23,6 +23,21 @@ export type ProjectInput = Omit<Project, 'id' | 'slug' | 'owner' | 'members' | '
   owner_id: number | null
   member_ids: number[]
 }
+export type Task = {
+  id: number
+  title: string
+  description: string
+  status: string
+  priority: string
+  assignee: Person | null
+  created_by: Person | null
+  due_date: string | null
+  completed_at: string | null
+  project: Pick<Project, 'slug' | 'name' | 'icon' | 'color'>
+  created_at: string
+  updated_at: string
+}
+export type TaskInput = Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'due_date'> & { assignee_id: number | null }
 export type Overview = {
   projects: Record<string, number>
   overdue: number

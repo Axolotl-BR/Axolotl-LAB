@@ -26,3 +26,6 @@ data/
 *.db
 *.db-wal
 *.db-shm
+.venv/
+.dev.log
+.run-dev.py

@@ -27,6 +27,7 @@ from access import DISCORD, is_team  # noqa: F401  (is_team é reexportado para 
 from deps import COOKIE, current_user, find_session, require_admin, token_hash
 from models import Session, User, now
 from routes_projects import router as projects_router
+from routes_tasks import router as tasks_router
 
 SESSION_DAYS = 1  # curta de propósito: o login volta sozinho (prompt=none) e reavalia os cargos
 
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     Sessions = db.make_session_factory(engine)
     app.state.Sessions = Sessions
     app.include_router(projects_router)
+    app.include_router(tasks_router)
 
     @app.get("/auth/login")
     def login(request: Request):

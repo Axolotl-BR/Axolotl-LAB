@@ -400,3 +400,27 @@ a {
 .lab-login-body h1 { font-size: clamp(2.4rem, 6vw, 3.6rem); letter-spacing: -0.04em; line-height: 1; }
 .lab-login-body .lab-note { margin: 0; }
 .lab-fine { font-size: 0.8rem; color: var(--text-muted, #89818f); }
+
+/* ── v0.5.0: tasks (kanban, lista, my tasks) ── */
+.lab-tasks { display: grid; gap: 16px; margin-top: 8px; }
+.lab-tasks-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.lab-tasks .lab-tasks-head { margin-bottom: 0; }
+.lab-board { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; align-items: start; overflow-x: auto; padding-bottom: 4px; }
+.lab-col { display: grid; gap: 10px; padding: 12px; min-height: 120px; border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-lg, 16px); }
+.lab-col.is-over { border-color: var(--prism-primary-hover, #a34aff); background: color-mix(in srgb, var(--prism-primary, #8f00ff) 6%, transparent); }
+.lab-col-head { display: flex; justify-content: space-between; padding: 0 4px; }
+.lab-col-list { list-style: none; display: grid; gap: 8px; }
+.lab-task { display: grid; gap: 10px; width: 100%; text-align: left; padding: 12px; border: 1px solid var(--border-subtle, #20202a); border-radius: var(--radius-md, 12px); background: var(--surface, #121017); color: inherit; font: inherit; cursor: pointer; }
+.lab-task[draggable='true'] { cursor: grab; }
+.lab-task:hover { border-color: var(--border-default, #2a2a35); }
+.lab-task:focus-visible, .lab-textbtn:focus-visible { outline: 2px solid var(--prism-primary-hover, #a34aff); outline-offset: 2px; }
+.lab-task strong { font-weight: 500; overflow-wrap: anywhere; }
+.lab-task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.8rem; }
+.lab-textbtn { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+.lab-textbtn:hover { text-decoration: underline; }
+.lab-late { color: #f59e0b; }
+.lab-spacer { flex: 1; }
+.lab-form-fields { border: 0; display: grid; gap: 16px; min-width: 0; }
+@media (max-width: 860px) {
+  .lab-board { grid-template-columns: 1fr; }
+}
