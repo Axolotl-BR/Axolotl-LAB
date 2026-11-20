@@ -149,3 +149,15 @@ def test_reports_contam_do_banco(projeto, manager, member):
     assert r["weeks"][-1]["created"] == 2 and r["weeks"][-1]["completed"] == 1 and len(r["weeks"]) == 8
     assert len(r["finance"]) == 6
     assert member.get("/api/reports").json()["finance"] is None  # membro não vê dinheiro
+
+
+def test_mapa_de_calor_do_overview(projeto, manager):
+    t = manager.post(f"/api/projects/{projeto}/tasks", json={"title": "a"}).json()
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "b"})
+    manager.patch(f"/api/tasks/{t['id']}", json={"status": "DONE"})
+    manager.post("/api/projects", json={"name": "Sem tarefas"})
+    heat = manager.get("/api/overview").json()["heat"]
+    assert len(heat["weeks"]) == 12 and date.fromisoformat(heat["weeks"][-1]).weekday() == 0
+    assert [(r["name"], r["counts"][-1], sum(r["counts"])) for r in heat["rows"]] == [("ALT Bot", 3, 3)]  # 2 criadas + 1 concluída
+    manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
+    assert manager.get("/api/overview").json()["heat"]["rows"] == []

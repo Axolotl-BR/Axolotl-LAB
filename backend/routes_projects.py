@@ -4,7 +4,7 @@ Leitura: qualquer membro logado. Criar/editar/arquivar: ADMIN e MANAGER (checado
 """
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -148,6 +148,33 @@ def update_project(slug: str, body: ProjectPatch, dbs=Depends(get_db)):
     return out(p)
 
 
+HEAT_WEEKS, HEAT_ROWS = 12, 7
+
+
+def activity_heat(dbs) -> dict:
+    """Mapa de calor do Overview: tarefas criadas + concluídas por projeto e semana (12 semanas, 7 projetos)."""
+    from models import Task  # import local: models.Task não é usado no resto deste módulo
+
+    today = date.today()
+    first = today - timedelta(days=today.weekday(), weeks=HEAT_WEEKS - 1)  # segunda-feira da semana mais antiga
+    weeks = [first + timedelta(weeks=i) for i in range(HEAT_WEEKS)]
+    rows: dict[int, dict] = {}
+
+    def bump(p: Project, d) -> None:
+        k = (aware(d).date() - first).days // 7
+        if 0 <= k < HEAT_WEEKS:
+            r = rows.setdefault(p.id, {"slug": p.slug, "name": p.name, "color": p.color, "counts": [0] * HEAT_WEEKS})
+            r["counts"][k] += 1
+
+    tasks = dbs.scalars(select(Task).join(Project).where(Project.status != "ARCHIVED"))
+    for t in tasks:
+        bump(t.project, t.created_at)
+        if t.completed_at:
+            bump(t.project, t.completed_at)
+    top = sorted(rows.values(), key=lambda r: (-sum(r["counts"]), r["name"]))[:HEAT_ROWS]
+    return {"weeks": [w.isoformat() for w in weeks], "rows": top}
+
+
 @router.get("/overview")
 def overview(dbs=Depends(get_db)):
     today = date.today()
@@ -161,6 +188,7 @@ def overview(dbs=Depends(get_db)):
         select(Project).where(live, Project.due_date >= today).order_by(Project.due_date).limit(5)
     ).all()
     return {
+        "heat": activity_heat(dbs),
         "projects": {s: by_status.get(s, 0) for s in STATUSES},
         "overdue": overdue,
         "members": dbs.scalar(select(func.count()).select_from(User)) or 0,

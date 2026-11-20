@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Badge } from 'prism'
+import { LogOut } from 'lucide-react'
 import { navGroups, SNAPSHOT_DATE, type ViewId } from './data/lab'
 import { ProjectForm } from './components/ProjectForm'
 import { ProjectIcon } from './components/ui'
@@ -76,6 +77,16 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             {navOpen ? 'fechar' : 'menu'}
           </button>
         </div>
+        <div className="lab-user">
+          {avatar ? <img src={avatar} alt="" width={36} height={36} /> : <span className="lab-user-dot" aria-hidden="true">{me.name.slice(0, 1)}</span>}
+          <span className="lab-user-name">
+            {me.name}
+            <span className="lab-user-role">{me.role.toLowerCase()}</span>
+          </span>
+          <button type="button" className="lab-logout" onClick={onLogout} aria-label="Sair do Lab" title="Sair">
+            <LogOut size={16} aria-hidden="true" />
+          </button>
+        </div>
         <nav id="lab-nav" aria-label="Seções do Lab">
           {navGroups.map((g) => (
             <div key={g.title} className="lab-group">
@@ -87,7 +98,10 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
                   className={`lab-nav ${!isSpace && route.view === n.id ? 'is-active' : ''}`}
                   aria-current={!isSpace && route.view === n.id ? 'page' : undefined}
                 >
-                  {n.label}
+                  <span className="lab-nav-label">
+                    <n.icon size={18} aria-hidden="true" />
+                    {n.label}
+                  </span>
                   {n.phase ? <span className="mono lab-soon">{n.phase}</span> : null}
                 </a>
               ))}
@@ -111,16 +125,6 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             ))}
           </div>
         </nav>
-        <div className="lab-user">
-          {avatar ? <img src={avatar} alt="" width={28} height={28} /> : <span className="lab-user-dot" aria-hidden="true" />}
-          <span className="lab-user-name">
-            {me.name}
-            <span className="mono lab-soon">{me.role}</span>
-          </span>
-          <button type="button" className="lab-logout mono" onClick={onLogout}>
-            sair
-          </button>
-        </div>
         <p className="mono lab-foot">v0.5.0-alpha.2 · Lab ID</p>
       </aside>
 

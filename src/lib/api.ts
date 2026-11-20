@@ -39,6 +39,7 @@ export type Task = {
 }
 export type TaskInput = Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'due_date'> & { assignee_id: number | null }
 export type Overview = {
+  heat: { weeks: string[]; rows: { slug: string; name: string; color: string; counts: number[] }[] }
   projects: Record<string, number>
   overdue: number
   members: number

@@ -5,15 +5,27 @@
 // Nunca inventar número ou status: se não foi verificado, não entra.
 // ─────────────────────────────────────────────
 import {
+  Activity,
+  BarChart3,
+  BookOpen,
   Bot,
+  CalendarDays,
   FlaskConical,
   Folder,
+  FolderKanban,
   Gamepad2,
   Globe,
+  LayoutDashboard,
+  Lightbulb,
+  ListChecks,
   Package,
   Palette,
+  Paperclip,
   Rocket,
   Server,
+  Settings,
+  Users,
+  Wallet,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
@@ -85,28 +97,28 @@ export type ViewId =
 
 // `phase`: versão do roadmap em que a tela fica pronta. Sem phase = já existe.
 // `managers`: só ADMIN e MANAGER veem (o servidor também recusa os outros).
-export const navGroups: { title: string; items: { id: ViewId; label: string; phase?: string; managers?: boolean }[] }[] = [
+export const navGroups: { title: string; items: { id: ViewId; label: string; icon: LucideIcon; phase?: string; managers?: boolean }[] }[] = [
   {
     title: 'Workspace',
     items: [
-      { id: 'overview', label: 'Overview' },
-      { id: 'projects', label: 'All Projects' },
-      { id: 'tasks', label: 'My Tasks' },
-      { id: 'calendar', label: 'Calendar' },
-      { id: 'files', label: 'Files' },
-      { id: 'reports', label: 'Reports' },
-      { id: 'ideas', label: 'Ideas & Improvements', phase: '0.7.0' },
-      { id: 'activity', label: 'Activity', phase: '0.8.0' },
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'projects', label: 'All Projects', icon: FolderKanban },
+      { id: 'tasks', label: 'My Tasks', icon: ListChecks },
+      { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+      { id: 'files', label: 'Files', icon: Paperclip },
+      { id: 'reports', label: 'Reports', icon: BarChart3 },
+      { id: 'ideas', label: 'Ideas & Improvements', icon: Lightbulb, phase: '0.7.0' },
+      { id: 'activity', label: 'Activity', icon: Activity, phase: '0.8.0' },
     ],
   },
   {
     title: 'Organization',
     items: [
-      { id: 'members', label: 'Members' },
-      { id: 'finance', label: 'Finances', managers: true },
-      { id: 'docs', label: 'Documentation', phase: '0.7.0' },
-      { id: 'settings', label: 'Settings' },
-      { id: 'infra', label: 'Infrastructure' },
+      { id: 'members', label: 'Members', icon: Users },
+      { id: 'finance', label: 'Finances', icon: Wallet, managers: true },
+      { id: 'docs', label: 'Documentation', icon: BookOpen, phase: '0.7.0' },
+      { id: 'settings', label: 'Settings', icon: Settings },
+      { id: 'infra', label: 'Infrastructure', icon: Server },
     ],
   },
 ]
