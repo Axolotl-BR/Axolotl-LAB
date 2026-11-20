@@ -125,30 +125,45 @@ def test_minhas_tarefas(projeto, manager, member):
     assert member.get("/api/tasks/mine").json() == []  # arquivado some da lista pessoal
 
 
-def test_migration_pendente_copia_o_banco_antes(admin, monkeypatch, tmp_path):
-    import os
+def test_migration_pendente_copia_o_banco_antes(tmp_path):
     import sqlite3
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
 
     import db
 
-    admin.post("/api/projects", json={"name": "ALT Bot"})
-    path = os.environ["DATABASE_PATH"]
-    con = sqlite3.connect(path)
-    con.execute("update alembic_version set version_num='0003'")  # finge um banco da 0.4.x
-    con.execute("drop table tasks")
-    con.commit()
-    con.close()
+    # banco real da 0.4.x: migrations só até a 0003, com um projeto dentro
+    path = tmp_path / "velho" / "lab.db"
+    engine = db.make_engine(path)
+    cfg = Config(str(Path(db.__file__).parent / "alembic.ini"))
+    cfg.set_main_option("script_location", str(Path(db.__file__).parent / "migrations"))
+    cfg.attributes["engine"] = engine
+    command.upgrade(cfg, "0003")
+    with engine.begin() as c:
+        c.exec_driver_sql(
+            "insert into projects(slug,name,description,icon,color,category,status,priority,tech,created_at,updated_at) "
+            "values ('alt-bot','ALT Bot','','bot','#8F00FF','BOT','ACTIVE','MEDIUM','[]','2026-11-01','2026-11-01')"
+        )
+    backups = path.parent / "backups"
+    backups.mkdir()
     for n in ("0001", "0002", "0003"):  # cópias antigas: só as 3 mais novas ficam
-        (tmp_path / "backups").mkdir(exist_ok=True)
-        (tmp_path / "backups" / f"pre-{n}.db").write_bytes(b"")
-    db.migrate(db.make_engine(db.database_path()))
-    copias = sorted(f.name for f in (tmp_path / "backups").glob("pre-*.db"))
-    assert "pre-0004.db" in copias and len(copias) == 3
-    con = sqlite3.connect(tmp_path / "backups" / "pre-0004.db")
+        (backups / f"pre-{n}.db").write_bytes(b"")
+    db.migrate(engine)
+    engine.dispose()
+    head = db.ScriptDirectory.from_config(cfg).get_current_head()
+    copias = sorted(f.name for f in backups.glob("pre-*.db"))
+    assert f"pre-{head}.db" in copias and len(copias) == 3
+    con = sqlite3.connect(backups / f"pre-{head}.db")
     assert con.execute("select name from projects").fetchall() == [("ALT Bot",)]
     assert con.execute("select version_num from alembic_version").fetchone() == ("0003",)
     con.close()
-    assert sqlite3.connect(path).execute("select version_num from alembic_version").fetchone() == ("0004",)
+    con = sqlite3.connect(path)
+    assert con.execute("select version_num from alembic_version").fetchone() == (head,)
+    assert con.execute("select email, active, password_hash from users").fetchall() == []  # colunas do Lab ID existem
+    assert con.execute("select name from projects").fetchall() == [("ALT Bot",)]
+    con.close()
 
 
 def test_banco_novo_nao_gera_copia(app, tmp_path):

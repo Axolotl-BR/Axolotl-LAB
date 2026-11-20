@@ -3,6 +3,7 @@ import { Badge, Button, useToast } from 'prism'
 import { Archive, ExternalLink, Pencil, RotateCcw } from 'lucide-react'
 import { CATEGORY } from '../data/lab'
 import { TaskBoard } from '../components/TaskBoard'
+import { FileBox } from '../components/FileBox'
 import { Async, PersonChip, PriorityBadge, ProjectIcon, StatusBadge } from '../components/ui'
 import { api, fmtDate, useApi, type Project } from '../lib/api'
 
@@ -120,6 +121,13 @@ export function ProjectSpace({
             archived={p.status === 'ARCHIVED'}
             canCreate={p.status !== 'ARCHIVED' && (canManage || p.owner?.id === meId || p.members.some((m) => m.id === meId))}
           />
+
+          <section className="lab-section" aria-labelledby="pfiles-title">
+            <h2 id="pfiles-title" className="lab-h2">
+              Files
+            </h2>
+            <FileBox project={p.slug} meId={meId} canManage={canManage} />
+          </section>
         </>
       )}
     </Async>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Avatar, Badge, Button } from 'prism'
 import { ICONS, PRIORITY, STATUS } from '../data/lab'
 import type { Person, Project } from '../lib/api'
@@ -59,4 +60,23 @@ export function Async({
     )
   if (loading) return <p className="lab-hint" role="status">Carregando…</p>
   return <>{children}</>
+}
+
+// Número que sobe de 0 até o valor (600 ms). Com movimento reduzido, mostra o valor direto.
+export function CountUp({ value, format = String }: { value: number; format?: (n: number) => string }) {
+  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [shown, setShown] = useState(reduced ? value : 0)
+  useEffect(() => {
+    if (reduced) return setShown(value)
+    let raf = 0
+    const start = performance.now()
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / 600)
+      setShown(Math.round(value * (1 - (1 - k) ** 3)))
+      if (k < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value, reduced])
+  return <>{format(shown)}</>
 }

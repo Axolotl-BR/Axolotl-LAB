@@ -1,0 +1,151 @@
+"""Calendário, arquivos, finanças e reports."""
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from test_projects import admin, app, env, lab, login, manager, member  # noqa: F401  (fixtures)
+
+import routes_files
+
+
+def ids(c):
+    return {m["name"]: m["id"] for m in c.get("/api/members").json()}
+
+
+@pytest.fixture
+def projeto(manager, member):
+    manager.post("/api/projects", json={"name": "ALT Bot", "member_ids": [ids(manager)["User 333"]], "due_date": "2026-12-20"})
+    return "alt-bot"
+
+
+def put(c, name, data: bytes, **q):
+    return c.put("/api/files", params={"name": name, **q}, content=data, headers={"content-type": "image/png"})
+
+
+# ── calendário ──
+
+def test_calendario_junta_tarefas_e_projetos_do_mes(projeto, manager):
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "dez", "due_date": "2026-12-05"})
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "jan", "due_date": "2027-01-02"})
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "sem prazo"})
+    items = manager.get("/api/calendar?month=2026-12").json()
+    assert [(i["kind"], i["title"], i["date"]) for i in items] == [("task", "dez", "2026-12-05"), ("project", "ALT Bot", "2026-12-20")]
+    assert [i["title"] for i in manager.get("/api/calendar?month=2027-01").json()] == ["jan"]
+    manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
+    assert manager.get("/api/calendar?month=2026-12").json() == []
+
+
+@pytest.mark.parametrize("bad", ["2026", "2026-13", "abc", "2026-00"])
+def test_calendario_mes_invalido(manager, bad):
+    assert manager.get(f"/api/calendar?month={bad}").status_code == 422
+
+
+def test_calendario_exige_login(app):
+    assert TestClient(app).get("/api/calendar?month=2026-12").status_code == 401
+
+
+# ── arquivos ──
+
+def test_upload_lista_baixa_e_apaga(projeto, member, manager):
+    r = put(member, "logo final.png", b"\x89PNGdados", project=projeto)
+    assert r.status_code == 201
+    f = r.json()
+    assert (f["name"], f["size"], f["mime"], f["previewable"], f["project"]["slug"]) == ("logo final.png", 9, "image/png", True, projeto)
+    lst = member.get("/api/files").json()
+    assert [x["id"] for x in lst["files"]] == [f["id"]] and lst["used"] == 9
+    assert [x["id"] for x in member.get(f"/api/files?project={projeto}").json()["files"]] == [f["id"]]
+    d = member.get(f"/api/files/{f['id']}/download")
+    assert d.content == b"\x89PNGdados" and d.headers["content-type"] == "application/octet-stream"
+    assert d.headers["content-disposition"].startswith("attachment")
+    inline = member.get(f"/api/files/{f['id']}/download?inline=1")
+    assert inline.headers["content-type"] == "image/png" and inline.headers["content-disposition"].startswith("inline")
+    assert member.delete(f"/api/files/{f['id']}").status_code == 204
+    assert member.get("/api/files").json()["files"] == []
+
+
+def test_html_e_svg_nunca_abrem_inline(member):
+    for mime in ("text/html", "image/svg+xml"):
+        f = member.put("/api/files", params={"name": "x"}, content=b"<script>alert(1)</script>", headers={"content-type": mime}).json()
+        d = member.get(f"/api/files/{f['id']}/download?inline=1")
+        assert d.headers["content-type"] == "application/octet-stream" and d.headers["content-disposition"].startswith("attachment")
+
+
+def test_so_quem_enviou_ou_gestor_apaga(app, admin, member, monkeypatch):
+    outro = login(app, monkeypatch, "444", ["999"])
+    fid = put(member, "a.png", b"x").json()["id"]
+    assert outro.delete(f"/api/files/{fid}").status_code == 403
+    assert admin.delete(f"/api/files/{fid}").status_code == 204
+
+
+def test_limites_de_upload(member, monkeypatch):
+    monkeypatch.setattr(routes_files, "MAX_FILE", 10)
+    assert put(member, "grande.bin", b"x" * 11).status_code == 413
+    assert put(member, "vazio.bin", b"").status_code == 422
+    assert put(member, "../", b"x").status_code == 422
+    assert member.get("/api/files").json()["files"] == []  # nada ficou pela metade
+    monkeypatch.setenv("LAB_FILES_MAX_MB", "0")
+    assert put(member, "a.bin", b"x").status_code == 507
+
+
+def test_nome_com_barra_vira_nome_simples(member):
+    assert put(member, "pasta/../etc/passwd", b"x").json()["name"] == "pasta..etcpasswd"
+
+
+def test_arquivos_exigem_login(app):
+    c = TestClient(app)
+    assert c.get("/api/files").status_code == 401
+    assert c.put("/api/files", params={"name": "a"}, content=b"x").status_code == 401
+
+
+# ── finanças ──
+
+def test_financas_so_para_gestores(app, member):
+    assert member.get("/api/finance?month=2026-11").status_code == 403
+    assert member.post("/api/finance", json={"kind": "IN", "amount_cents": 100, "description": "x", "date": "2026-11-01"}).status_code == 403
+    assert TestClient(app).get("/api/finance?month=2026-11").status_code == 401
+
+
+def test_lancamentos_e_saldos(projeto, manager):
+    hoje = date.today()
+    mes = hoje.strftime("%Y-%m")
+    ent = {"kind": "IN", "amount_cents": 150_00, "description": "Doação", "category": "Comunidade", "date": hoje.isoformat()}
+    assert manager.post("/api/finance", json=ent).status_code == 201
+    sai = manager.post("/api/finance", json={"kind": "OUT", "amount_cents": 39_90, "description": "ShardCloud", "date": hoje.isoformat(), "project": projeto}).json()
+    assert sai["project"]["slug"] == projeto
+    antigo = (hoje.replace(day=1) - timedelta(days=1)).isoformat()
+    manager.post("/api/finance", json={"kind": "OUT", "amount_cents": 10_00, "description": "mês passado", "date": antigo})
+    r = manager.get(f"/api/finance?month={mes}").json()
+    assert r["month"] == {"in": 150_00, "out": 39_90, "balance": 110_10}
+    assert r["total"] == {"in": 150_00, "out": 49_90, "balance": 100_10}
+    assert [e["description"] for e in r["entries"]] == ["ShardCloud", "Doação"]
+    assert len(r["history"]) == 12 and r["history"][-1]["month"] == mes and r["history"][-1]["balance"] == 110_10
+    assert manager.delete(f"/api/finance/{sai['id']}").status_code == 204
+    assert manager.get(f"/api/finance?month={mes}").json()["month"]["out"] == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"amount_cents": 0}, {"amount_cents": -5}, {"amount_cents": 1.5}, {"kind": "X"}, {"description": ""}, {"date": "ontem"},
+     {"project": "nao-existe"}],
+)
+def test_lancamento_invalido(manager, bad):
+    body = {"kind": "IN", "amount_cents": 100, "description": "x", "date": "2026-11-01"} | bad
+    assert manager.post("/api/finance", json=body).status_code in (404, 422)
+
+
+# ── reports ──
+
+def test_reports_contam_do_banco(projeto, manager, member):
+    p = ids(manager)
+    t = manager.post(f"/api/projects/{projeto}/tasks", json={"title": "a", "assignee_id": p["User 333"]}).json()
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "b", "assignee_id": p["User 333"], "due_date": "2020-01-01"})
+    manager.patch(f"/api/tasks/{t['id']}", json={"status": "DONE"})
+    r = manager.get("/api/reports").json()
+    assert r["tasks_by_status"]["DONE"] == 1 and r["tasks_by_status"]["TODO"] == 1
+    assert r["overdue_tasks"] == 1
+    assert r["projects"] == [{"slug": projeto, "name": "ALT Bot", "color": "#8F00FF", "icon": "folder", "total": 2, "done": 1}]
+    assert r["people"] == [{"name": "User 333", "open": 1}]
+    assert r["weeks"][-1]["created"] == 2 and r["weeks"][-1]["completed"] == 1 and len(r["weeks"]) == 8
+    assert len(r["finance"]) == 6
+    assert member.get("/api/reports").json()["finance"] is None  # membro não vê dinheiro

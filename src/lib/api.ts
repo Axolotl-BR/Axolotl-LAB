@@ -67,7 +67,8 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   })
   const body = res.status === 204 ? null : await res.json().catch(() => null)
-  if (res.status === 401) window.location.reload() // sessão expirou: volta para a tela de login
+  // sessão expirou: volta para a tela de login (em /auth/* o 401 é senha errada, não sessão)
+  if (res.status === 401 && path.startsWith('/api/')) window.location.reload()
   if (!res.ok) throw new ApiError(res.status, detail(body))
   return body as T
 }
@@ -97,3 +98,17 @@ export function useApi<T>(path: string): Remote<T> {
 
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('pt-BR') : '—'
+
+export const fmtBytes = (n: number) =>
+  n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`
+
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+export const fmtMoney = (cents: number) => brl.format(cents / 100)
+
+export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+export const fmtMonth = (key: string) =>
+  new Date(`${key}-01T00:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+export const shiftMonth = (key: string, delta: number) => {
+  const [y, m] = key.split('-').map(Number)
+  return monthKey(new Date(y, m - 1 + delta, 1))
+}

@@ -1,6 +1,6 @@
 import { Button } from 'prism'
 import { STATUS } from '../data/lab'
-import { Async, ProjectIcon, StatusBadge } from '../components/ui'
+import { Async, CountUp, ProjectIcon, StatusBadge } from '../components/ui'
 import { fmtDate, useApi, type Overview as OverviewData } from '../lib/api'
 
 export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
@@ -37,11 +37,13 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
   ]
   return (
     <>
-      <section className="lab-tiles" aria-label="Resumo">
+      <section className="lab-tiles lab-stagger" aria-label="Resumo">
         {tiles.map((t) => (
           <article key={t.label} className={`lab-card ${t.warn ? 'is-warn' : ''}`}>
             <span className="mono lab-label">{t.label}</span>
-            <strong className="lab-value">{t.value}</strong>
+            <strong className="lab-value">
+              <CountUp value={t.value} />
+            </strong>
             <span className="lab-hint">{t.hint}</span>
           </article>
         ))}
@@ -50,7 +52,7 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
       <div className="lab-cols">
         <section aria-label="Atualizados recentemente">
           <h2 className="lab-h2">Atualizados recentemente</h2>
-          <ul className="lab-lines">
+          <ul className="lab-lines lab-stagger">
             {d.recent.map((p) => (
               <li key={p.id}>
                 <a href={`#/p/${p.slug}`} className="lab-line">
@@ -91,7 +93,7 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
             <li key={id}>
               <span>{s.label}</span>
               <span className="lab-bar" aria-hidden="true">
-                <i style={{ width: `${(d.projects[id] / total) * 100}%` }} />
+                <i style={{ width: `${(d.projects[id] / total) * 100}%`, animationDelay: `${Object.keys(STATUS).indexOf(id) * 60}ms` }} />
               </span>
               <span className="mono">{d.projects[id]}</span>
             </li>

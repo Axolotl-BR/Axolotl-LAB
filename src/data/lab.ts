@@ -68,16 +68,33 @@ export const ICONS: Record<string, LucideIcon> = {
 }
 export const COLORS = ['#8F00FF', '#B78AFF', '#3B82F6', '#22C55E', '#FBE22A', '#F97316', '#EF4444', '#EC4899']
 
-export type ViewId = 'overview' | 'projects' | 'tasks' | 'ideas' | 'activity' | 'members' | 'docs' | 'settings' | 'infra'
+export type ViewId =
+  | 'overview'
+  | 'projects'
+  | 'tasks'
+  | 'calendar'
+  | 'files'
+  | 'reports'
+  | 'ideas'
+  | 'activity'
+  | 'members'
+  | 'finance'
+  | 'docs'
+  | 'settings'
+  | 'infra'
 
 // `phase`: versão do roadmap em que a tela fica pronta. Sem phase = já existe.
-export const navGroups: { title: string; items: { id: ViewId; label: string; phase?: string }[] }[] = [
+// `managers`: só ADMIN e MANAGER veem (o servidor também recusa os outros).
+export const navGroups: { title: string; items: { id: ViewId; label: string; phase?: string; managers?: boolean }[] }[] = [
   {
     title: 'Workspace',
     items: [
       { id: 'overview', label: 'Overview' },
       { id: 'projects', label: 'All Projects' },
       { id: 'tasks', label: 'My Tasks' },
+      { id: 'calendar', label: 'Calendar' },
+      { id: 'files', label: 'Files' },
+      { id: 'reports', label: 'Reports' },
       { id: 'ideas', label: 'Ideas & Improvements', phase: '0.7.0' },
       { id: 'activity', label: 'Activity', phase: '0.8.0' },
     ],
@@ -85,9 +102,10 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; pha
   {
     title: 'Organization',
     items: [
-      { id: 'members', label: 'Members', phase: '0.8.0' },
+      { id: 'members', label: 'Members' },
+      { id: 'finance', label: 'Finances', managers: true },
       { id: 'docs', label: 'Documentation', phase: '0.7.0' },
-      { id: 'settings', label: 'Settings', phase: '0.8.0' },
+      { id: 'settings', label: 'Settings' },
       { id: 'infra', label: 'Infrastructure' },
     ],
   },
@@ -96,9 +114,7 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; pha
 export const soon: Record<string, string> = {
   ideas: 'Sugestões e melhorias da equipe, com comentários e conversão em tarefa.',
   activity: 'Histórico do que mudou no Lab, gerado pelo servidor.',
-  members: 'Gerenciamento de membros, cargos e convites privados.',
   docs: 'Documentos, notas técnicas e especificações por projeto.',
-  settings: 'Preferências pessoais, sessões e configurações administrativas.',
 }
 
 // Aplicativos da conta ShardCloud na data do snapshot.

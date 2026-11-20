@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Me = { id: number; discord_id: string | null; name: string; avatar: string | null; role: 'ADMIN' | 'MANAGER' | 'MEMBER' }
+export type Me = {
+  id: number
+  discord_id: string | null
+  name: string
+  avatar: string | null
+  role: 'ADMIN' | 'MANAGER' | 'MEMBER'
+  email: string | null
+  has_lab_id: boolean
+}
 export type AuthState = { status: 'loading' } | { status: 'anon' } | { status: 'user'; me: Me }
 
-// Sessão = cookie assinado do backend. O front só pergunta "quem sou eu?" em /api/me.
+// Sessão = cookie httpOnly do backend (Lab ID ou Discord). O front só pergunta "quem sou eu?" em /api/me.
 export function useAuth(): { auth: AuthState; logout: () => Promise<void> } {
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' })
 

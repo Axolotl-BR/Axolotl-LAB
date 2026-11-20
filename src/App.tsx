@@ -12,8 +12,16 @@ import { Infra } from './views/Infra'
 import { MyTasks } from './views/MyTasks'
 import { Soon } from './views/Soon'
 import { Login } from './views/Login'
+import { Invite } from './views/Invite'
+import { Members } from './views/Members'
+import { Settings } from './views/Settings'
+import { Calendar } from './views/Calendar'
+import { Finances } from './views/Finances'
+import { Reports } from './views/Reports'
+import { FileBox } from './components/FileBox'
 
 const items = navGroups.flatMap((g) => g.items)
+const INVITE = '#/convite/'
 
 // rotas por hash: #/overview, #/projects, #/p/<slug>, ...
 type Route = { view: ViewId } | { space: string }
@@ -25,6 +33,8 @@ function fromHash(): Route {
 
 export function App() {
   const { auth, logout } = useAuth()
+  // link de convite/redefinição abre antes de tudo (logado ou não)
+  if (window.location.hash.startsWith(INVITE)) return <Invite token={window.location.hash.slice(INVITE.length)} />
   if (auth.status === 'loading') return null
   if (auth.status === 'anon') return <Login />
   return <Shell me={auth.me} onLogout={logout} />
@@ -70,7 +80,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           {navGroups.map((g) => (
             <div key={g.title} className="lab-group">
               <span className="mono lab-label lab-group-title">{g.title}</span>
-              {g.items.map((n) => (
+              {g.items.filter((n) => canManage || !n.managers).map((n) => (
                 <a
                   key={n.id}
                   href={`#/${n.id}`}
@@ -111,10 +121,10 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             sair
           </button>
         </div>
-        <p className="mono lab-foot">v0.5.0-alpha.1 · login por Discord</p>
+        <p className="mono lab-foot">v0.5.0-alpha.2 · Lab ID</p>
       </aside>
 
-      <main className="lab-main" id="conteudo">
+      <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}` : route.view}>
         {!isSpace && (
           <header className="lab-top">
             <h1>{title}</h1>
@@ -137,6 +147,18 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           <Projects canManage={canManage} onNew={openNew} version={version} />
         ) : route.view === 'tasks' ? (
           <MyTasks canManage={canManage} />
+        ) : route.view === 'calendar' ? (
+          <Calendar />
+        ) : route.view === 'files' ? (
+          <FileBox meId={me.id} canManage={canManage} />
+        ) : route.view === 'reports' ? (
+          <Reports />
+        ) : route.view === 'members' ? (
+          <Members me={me} />
+        ) : route.view === 'finance' ? (
+          canManage ? <Finances /> : <p className="lab-note">Finanças é restrito a admins e managers.</p>
+        ) : route.view === 'settings' ? (
+          <Settings me={me} onChanged={() => window.location.reload()} />
         ) : route.view === 'infra' ? (
           <Infra />
         ) : (

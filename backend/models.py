@@ -24,6 +24,10 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100))
     avatar: Mapped[str | None] = mapped_column(String(64))
     role: Mapped[str] = mapped_column(String(10), default="MEMBER")
+    # Lab ID: login próprio (e-mail + senha), sem depender do Discord
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(200))
+    active: Mapped[bool] = mapped_column(default=True)
     # cargos do Discord na última leitura (login ou sync); base da revalidação de acesso
     discord_roles: Mapped[list] = mapped_column(JSON, default=list)
     roles_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -112,3 +116,67 @@ class Task(Base):
     project: Mapped[Project] = relationship()
     assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
     created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id])
+
+
+INVITE_ROLES = ("MANAGER", "MEMBER")  # ADMIN só nasce de LAB_ALLOWED_IDS (SPEC-0.5.0 §2)
+
+
+class Invite(Base):
+    """Link de uso único: convite (cria conta Lab ID) ou redefinição de senha. Só o hash do token fica aqui."""
+
+    __tablename__ = "invites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(8))  # INVITE | RESET
+    email: Mapped[str | None] = mapped_column(String(254))
+    role: Mapped[str] = mapped_column(String(10), default="MEMBER")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    user: Mapped[User | None] = relationship(foreign_keys=[user_id])
+
+
+class StoredFile(Base):
+    """Arquivo enviado. O conteúdo fica em data/files/<stored_name>; o nome original só serve para exibir."""
+
+    __tablename__ = "files"
+    __table_args__ = (Index("ix_files_project_id", "project_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(200))
+    stored_name: Mapped[str] = mapped_column(String(64), unique=True)
+    size: Mapped[int] = mapped_column()
+    mime: Mapped[str] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    project: Mapped[Project | None] = relationship()
+    uploaded_by: Mapped[User | None] = relationship()
+
+
+ENTRY_KINDS = ("IN", "OUT")
+
+
+class FinanceEntry(Base):
+    """Lançamento financeiro em centavos de real (inteiro: nada de float com dinheiro)."""
+
+    __tablename__ = "finance_entries"
+    __table_args__ = (Index("ix_finance_entries_date", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(3))
+    amount_cents: Mapped[int] = mapped_column()
+    description: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(40), default="")
+    date: Mapped[date] = mapped_column(Date)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    project: Mapped[Project | None] = relationship()
+    created_by: Mapped[User | None] = relationship()

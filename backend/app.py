@@ -1,4 +1,4 @@
-"""Axolotl Lab: backend com login por Discord OAuth2.
+"""Axolotl Lab: backend com login por Lab ID (e-mail + senha, ver routes_labid.py) ou Discord OAuth2.
 
 Só entra quem é da equipe: ID do Discord em LAB_ALLOWED_IDS ou algum cargo do servidor em
 LAB_ALLOWED_ROLE_IDS. Sem nenhuma das duas listas ninguém entra (falha fechada).
@@ -10,7 +10,6 @@ import logging
 import os
 import secrets
 import tempfile
-from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -24,12 +23,16 @@ from starlette.middleware.sessions import SessionMiddleware
 import db
 import security
 from access import DISCORD, is_team  # noqa: F401  (is_team é reexportado para os testes)
-from deps import COOKIE, current_user, find_session, require_admin, token_hash
-from models import Session, User, now
+from deps import COOKIE, current_user, find_session, open_session, require_admin, set_session_cookie
+from models import User, now
 from routes_projects import router as projects_router
 from routes_tasks import router as tasks_router
+from routes_labid import auth_router as labid_auth_router, router as labid_router
+from routes_calendar import router as calendar_router
+from routes_files import router as files_router
+from routes_finance import router as finance_router
+from routes_reports import router as reports_router
 
-SESSION_DAYS = 1  # curta de propósito: o login volta sozinho (prompt=none) e reavalia os cargos
 
 def env_list(name: str) -> set[str]:
     return {x.strip() for x in os.environ.get(name, "").split(",") if x.strip()}
@@ -103,6 +106,12 @@ def create_app() -> FastAPI:
     app.state.Sessions = Sessions
     app.include_router(projects_router)
     app.include_router(tasks_router)
+    app.include_router(labid_auth_router)
+    app.include_router(labid_router)
+    app.include_router(calendar_router)
+    app.include_router(files_router)
+    app.include_router(finance_router)
+    app.include_router(reports_router)
 
     @app.get("/auth/login")
     def login(request: Request):
@@ -138,6 +147,8 @@ def create_app() -> FastAPI:
             return RedirectResponse("/?erro=sem_acesso", status_code=303)
         with Sessions() as dbs:
             u = dbs.query(User).filter_by(discord_id=user["id"]).one_or_none()
+            if u is not None and not u.active:
+                return RedirectResponse("/?erro=sem_acesso", status_code=303)
             if u is None:
                 u = User(discord_id=user["id"], name="", role="MEMBER")
                 dbs.add(u)
@@ -149,23 +160,9 @@ def create_app() -> FastAPI:
             # IDs do LAB_ALLOWED_IDS são os admins; o cargo de quem já existe nunca é rebaixado aqui
             if user["id"] in settings.allowed_ids:
                 u.role = "ADMIN"
-            token = secrets.token_urlsafe(32)
-            dbs.add(
-                Session(
-                    user=u,
-                    token_hash=token_hash(token),
-                    expires_at=now() + timedelta(days=SESSION_DAYS),
-                    user_agent=request.headers.get("user-agent", "")[:200] or None,
-                )
-            )
-            dbs.query(Session).filter(Session.expires_at < now()).delete()
+            token = open_session(dbs, request, u)
             dbs.commit()
-        response = RedirectResponse("/", status_code=303)
-        response.set_cookie(
-            COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True,
-            samesite="lax", secure=settings.cookie_secure,
-        )
-        return response
+        return set_session_cookie(RedirectResponse("/", status_code=303), token, settings)
 
     @app.post("/auth/logout")
     def logout(request: Request):
@@ -181,7 +178,10 @@ def create_app() -> FastAPI:
 
     @app.get("/api/me")
     def me(u: User = Depends(current_user)):
-        return {"id": u.id, "discord_id": u.discord_id, "name": u.name, "avatar": u.avatar, "role": u.role}
+        return {
+            "id": u.id, "discord_id": u.discord_id, "name": u.name, "avatar": u.avatar, "role": u.role,
+            "email": u.email, "has_lab_id": bool(u.password_hash),
+        }
 
     @app.get("/api/admin/backup", dependencies=[Depends(require_admin)])
     def download_backup():
