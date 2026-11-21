@@ -79,10 +79,10 @@ function Heat({ heat }: { heat: OverviewData['heat'] }) {
 }
 
 const FEED = {
-  task_new: { icon: Plus, verb: 'criou a tarefa', fallback: 'Tarefa criada' },
-  task_done: { icon: CheckCircle2, verb: '', fallback: 'Tarefa concluída' },
-  project: { icon: FolderPlus, verb: '', fallback: 'Projeto criado' },
-  file: { icon: Paperclip, verb: 'enviou', fallback: 'Arquivo enviado' },
+  task_new: { icon: Plus, verb: 'criou a tarefa', verbMany: 'criou', fallback: 'Tarefa criada' },
+  task_done: { icon: CheckCircle2, verb: '', verbMany: '', fallback: 'Tarefa concluída' },
+  project: { icon: FolderPlus, verb: '', verbMany: '', fallback: 'Projeto criado' },
+  file: { icon: Paperclip, verb: 'enviou', verbMany: 'enviou', fallback: 'Arquivo enviado' },
 } as const
 
 // "enviou 8 arquivos", "3 tarefas concluídas": o texto do evento só aparece quando é um só
@@ -110,8 +110,8 @@ function Feed({ feed }: { feed: OverviewData['feed'] }) {
                 <span className="lab-feed-text">
                   {e.count > 1 ? (
                     <>
-                      {e.who && k.verb ? <strong>{e.who.name} </strong> : null}
-                      {k.verb ? `${k.verb} ` : ''}
+                      {e.who && k.verbMany ? <strong>{e.who.name} </strong> : null}
+                      {k.verbMany ? `${k.verbMany} ` : ''}
                       <em>{MANY[e.kind](e.count)}</em>
                     </>
                   ) : e.who && k.verb ? (
