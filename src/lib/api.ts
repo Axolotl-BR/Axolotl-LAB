@@ -43,8 +43,16 @@ export type Overview = {
   projects: Record<string, number>
   overdue: number
   members: number
-  recent: Project[]
+  recent: (Project & { tasks: { total: number; done: number } })[]
   deadlines: Project[]
+  due_tasks: Task[]
+  feed: {
+    kind: 'task_new' | 'task_done' | 'project' | 'file'
+    at: string
+    text: string
+    project: Pick<Project, 'slug' | 'name' | 'icon' | 'color'> | null
+    who: Person | null
+  }[]
 }
 
 export class ApiError extends Error {

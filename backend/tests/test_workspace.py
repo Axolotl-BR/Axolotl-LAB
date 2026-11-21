@@ -161,3 +161,23 @@ def test_mapa_de_calor_do_overview(projeto, manager):
     assert [(r["name"], r["counts"][-1], sum(r["counts"])) for r in heat["rows"]] == [("ALT Bot", 3, 3)]  # 2 criadas + 1 concluída
     manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
     assert manager.get("/api/overview").json()["heat"]["rows"] == []
+
+
+def test_overview_feed_prazos_e_progresso(projeto, manager):
+    hoje = date.today()
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "atrasada", "due_date": (hoje - timedelta(days=2)).isoformat()})
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "logo", "due_date": (hoje + timedelta(days=3)).isoformat()})
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "longe", "due_date": (hoje + timedelta(days=30)).isoformat()})
+    feita = manager.post(f"/api/projects/{projeto}/tasks", json={"title": "feita", "due_date": hoje.isoformat()}).json()
+    manager.patch(f"/api/tasks/{feita['id']}", json={"status": "DONE"})
+    o = manager.get("/api/overview").json()
+    assert [t["title"] for t in o["due_tasks"]] == ["atrasada", "logo"]  # 7 dias, sem as concluídas
+    assert o["recent"][0]["tasks"] == {"total": 4, "done": 1}
+    kinds = [(e["kind"], e["text"]) for e in o["feed"]]
+    assert ("task_done", "feita") in kinds and ("project", "ALT Bot") in kinds
+    novo = next(e for e in o["feed"] if e["kind"] == "task_new")
+    assert novo["who"]["name"] and novo["project"]["slug"] == projeto
+    assert next(e for e in o["feed"] if e["kind"] == "task_done")["who"] is None  # o banco não sabe quem concluiu
+    manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
+    o = manager.get("/api/overview").json()
+    assert o["due_tasks"] == [] and o["feed"] == []

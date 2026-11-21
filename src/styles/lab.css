@@ -638,7 +638,7 @@ html, body { background: var(--lab-bg); }
 .lab-foot { opacity: 0.8; }
 
 /* área principal: painel arredondado */
-.lab-main { max-width: none; margin: 12px 12px 12px 0; padding: clamp(20px, 3vw, 36px); border: 1px solid var(--lab-line); border-radius: 22px; background: var(--lab-panel); min-height: calc(100vh - 24px); }
+.lab-main { max-width: none; width: auto; margin: 12px 12px 12px 0; padding: clamp(20px, 3vw, 36px); border: 1px solid var(--lab-line); border-radius: 22px; background: var(--lab-panel); min-height: calc(100vh - 24px); }
 .lab-main > * { max-width: 1240px; }
 .lab-top h1 { font-size: clamp(1.4rem, 2.2vw, 1.75rem); font-weight: 600; }
 
@@ -696,6 +696,38 @@ html, body { background: var(--lab-bg); }
 .lab-numbered-row .lab-line-main { display: grid; min-width: 0; font-size: 0.875rem; }
 .lab-numbered-row svg { color: var(--text-muted, #90909d); }
 .lab-num-badge { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 1px solid var(--lab-line-2); border-radius: 50%; font-size: 11px; }
+.lab-numbered-row .lab-picon { flex: none; }
+.lab-numbered-row > .mono { flex: none; font-size: 0.8rem; }
+
+/* mapa vazio: grade apagada com a explicação por cima */
+.lab-heat-wrap { position: relative; }
+.lab-heat.is-ghost { opacity: 0.55; mask-image: linear-gradient(180deg, #000 30%, transparent 100%); }
+.lab-heat.is-ghost .lab-heat-cell { animation: none; background: var(--lab-card-2); }
+.lab-heat-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 12px; text-align: center; }
+.lab-heat-empty p { max-width: 42ch; }
+
+/* projetos em movimento */
+.lab-pcards { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lab-pcard { display: grid; gap: 12px; height: 100%; padding: 14px; border: 1px solid var(--lab-line); border-radius: 14px; background: var(--lab-panel); transition: border-color 0.15s ease; }
+.lab-pcard:hover { border-color: var(--lab-line-2); }
+.lab-pcard:focus-visible, .lab-feed-row:focus-visible, .lab-numbered-row:focus-visible { outline: 2px solid var(--prism-primary-hover, #a34aff); outline-offset: 2px; }
+.lab-pcard-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lab-pcard-head strong { flex: 1; min-width: 0; }
+.lab-pcard-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; font-size: 0.82rem; }
+.lab-pcard-prog { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; color: var(--text-secondary, #b4b4c0); }
+.lab-pcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+
+/* o que aconteceu */
+.lab-feed { list-style: none; display: grid; gap: 2px; }
+.lab-feed-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px; margin: 0 -8px; border-radius: 10px; font-size: 0.84rem; }
+.lab-feed-row:hover { background: var(--lab-card-2); }
+.lab-feed-row .lab-line-main { display: grid; gap: 2px; font-weight: 400; }
+.lab-feed-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lab-feed-text em { font-style: normal; color: #f0f0f4; }
+.lab-feed-row .lab-hint { font-size: 0.75rem; }
+.lab-feed-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border: 1px solid var(--lab-line-2); border-radius: 8px; color: var(--text-muted, #90909d); }
+.lab-feed-row.is-task_done .lab-feed-icon { color: #22c55e; border-color: #22c55e40; }
+.lab-feed-row.is-project .lab-feed-icon, .lab-feed-row.is-task_new .lab-feed-icon { color: #c085ff; border-color: #8f00ff59; }
 
 @media (max-width: 1100px) {
   .lab-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -709,6 +741,8 @@ html, body { background: var(--lab-bg); }
   .lab-side.is-open .lab-user { display: flex; }
   .lab-heat-row { grid-template-columns: 72px repeat(12, minmax(0, 1fr)); gap: 3px; }
   .lab-heat-cell { min-height: 14px; border-radius: 4px; }
+  .lab-pcards { grid-template-columns: minmax(0, 1fr); }
+  .lab-heat-wrap:has(.is-ghost) { min-height: 200px; }
 }
 @media (max-width: 480px) {
   .lab-stat { padding: 14px; }

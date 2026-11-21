@@ -1,7 +1,8 @@
 import { Button } from 'prism'
-import { AlertTriangle, CheckCircle2, ChevronRight, Rocket, Users } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronRight, FolderPlus, Paperclip, Plus, Rocket, Users } from 'lucide-react'
 import { STATUS } from '../data/lab'
 import { Async, CountUp, PersonChip, ProjectIcon, StatusBadge } from '../components/ui'
+import { DueDate } from '../components/TaskBoard'
 import { fmtDate, useApi, type Overview as OverviewData } from '../lib/api'
 
 export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
@@ -13,14 +14,32 @@ export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () =
   )
 }
 
+const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
+function ago(iso: string) {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return rtf.format(-min, 'minute')
+  if (min < 60 * 24) return rtf.format(-Math.round(min / 60), 'hour')
+  if (min < 60 * 24 * 30) return rtf.format(-Math.round(min / 1440), 'day')
+  return fmtDate(iso)
+}
+
+// sem dados, o mapa aparece apagado (mesmo formato) com a explicação por cima
+const GHOST = [0, 1, 2, 3].map((i) => ({ slug: `ghost-${i}`, name: '', color: '', counts: Array<number>(12).fill(0) }))
+
 function Heat({ heat }: { heat: OverviewData['heat'] }) {
   const max = Math.max(1, ...heat.rows.flatMap((r) => r.counts))
   const label = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
-  if (heat.rows.length === 0)
-    return <p className="lab-hint">Sem atividade nas últimas 12 semanas. O mapa acende quando os projetos ganham e concluem tarefas.</p>
+  const empty = heat.rows.length === 0
   return (
-    <div className="lab-heat" role="table" aria-label="Tarefas criadas e concluídas por projeto e semana">
-      {heat.rows.map((r, ri) => (
+    <div className="lab-heat-wrap">
+      <div
+        className={`lab-heat ${empty ? 'is-ghost' : ''}`}
+        role={empty ? undefined : 'table'}
+        aria-hidden={empty || undefined}
+        aria-label={empty ? undefined : 'Tarefas criadas e concluídas por projeto e semana'}
+      >
+      {(empty ? GHOST : heat.rows).map((r, ri) => (
         <div key={r.slug} className="lab-heat-row" role="row">
           <a href={`#/p/${r.slug}`} className="lab-heat-name lab-clip" role="rowheader">
             {r.name}
@@ -45,7 +64,62 @@ function Heat({ heat }: { heat: OverviewData['heat'] }) {
           </span>
         ))}
       </div>
+      </div>
+      {empty && (
+        <div className="lab-heat-empty">
+          <strong>O mapa acende com o trabalho</strong>
+          <p className="lab-hint">Cada quadrado é uma semana de um projeto: quanto mais tarefas criadas e concluídas, mais forte o roxo.</p>
+          <a href="#/projects" className="lab-link lab-small">
+            abrir um projeto e criar tarefas
+          </a>
+        </div>
+      )}
     </div>
+  )
+}
+
+const FEED = {
+  task_new: { icon: Plus, verb: 'criou a tarefa', fallback: 'Tarefa criada' },
+  task_done: { icon: CheckCircle2, verb: '', fallback: 'Tarefa concluída' },
+  project: { icon: FolderPlus, verb: '', fallback: 'Projeto criado' },
+  file: { icon: Paperclip, verb: 'enviou', fallback: 'Arquivo enviado' },
+} as const
+
+function Feed({ feed }: { feed: OverviewData['feed'] }) {
+  if (feed.length === 0)
+    return <p className="lab-hint">Nada por aqui ainda. Tarefas, arquivos e projetos novos aparecem aqui conforme a equipe trabalha.</p>
+  return (
+    <ol className="lab-feed lab-stagger">
+      {feed.map((e, i) => {
+        const k = FEED[e.kind]
+        return (
+          <li key={i}>
+            <a href={e.project ? `#/p/${e.project.slug}` : '#/files'} className={`lab-feed-row is-${e.kind}`}>
+              <span className="lab-feed-icon" aria-hidden="true">
+                <k.icon size={14} />
+              </span>
+              <span className="lab-line-main">
+                <span className="lab-feed-text">
+                  {e.who && k.verb ? (
+                    <>
+                      <strong>{e.who.name}</strong> {k.verb} <em>{e.text}</em>
+                    </>
+                  ) : (
+                    <>
+                      {k.fallback}: <em>{e.text}</em>
+                    </>
+                  )}
+                </span>
+                <span className="lab-hint lab-clip">
+                  {e.project && e.kind !== 'project' ? `${e.project.name} · ` : ''}
+                  <time dateTime={e.at}>{ago(e.at)}</time>
+                </span>
+              </span>
+            </a>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
@@ -127,14 +201,91 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           )}
         </section>
 
+        <section className="lab-panel lab-span-2" aria-labelledby="ov-recent">
+          <header className="lab-panel-head">
+            <h2 id="ov-recent">Projetos em movimento</h2>
+            <a href="#/projects" className="lab-link lab-small">
+              todos os projetos
+            </a>
+          </header>
+          <ul className="lab-pcards lab-stagger">
+            {d.recent.map((p) => {
+              const pct = p.tasks.total ? Math.round((p.tasks.done / p.tasks.total) * 100) : 0
+              return (
+                <li key={p.id}>
+                  <a href={`#/p/${p.slug}`} className="lab-pcard">
+                    <span className="lab-pcard-head">
+                      <ProjectIcon project={p} size={32} />
+                      <strong className="lab-clip">{p.name}</strong>
+                      <StatusBadge status={p.status} />
+                    </span>
+                    <span className="lab-hint lab-pcard-desc">{p.description || 'Sem descrição ainda.'}</span>
+                    <span className="lab-pcard-prog">
+                      <span className="lab-bar" aria-hidden="true">
+                        <i style={{ width: `${pct}%` }} />
+                      </span>
+                      <span className="mono lab-small">
+                        {p.tasks.total ? `${p.tasks.done}/${p.tasks.total} tarefas` : 'sem tarefas'}
+                      </span>
+                    </span>
+                    <span className="lab-pcard-foot">
+                      <PersonChip person={p.owner} />
+                      <span className="lab-hint lab-small">
+                        <time dateTime={p.updated_at}>{ago(p.updated_at)}</time>
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        <section className="lab-panel" aria-labelledby="ov-feed">
+          <header className="lab-panel-head">
+            <h2 id="ov-feed">O que aconteceu</h2>
+          </header>
+          <Feed feed={d.feed} />
+        </section>
+
+        <section className="lab-panel lab-span-2" aria-labelledby="ov-due">
+          <header className="lab-panel-head">
+            <h2 id="ov-due">Vencendo em 7 dias</h2>
+            <a href="#/tasks" className="lab-link lab-small">
+              minhas tarefas
+            </a>
+          </header>
+          {d.due_tasks.length === 0 ? (
+            <p className="lab-hint">Nenhuma tarefa aberta vence nesta semana.</p>
+          ) : (
+            <ul className="lab-numbered lab-stagger">
+              {d.due_tasks.map((t) => (
+                <li key={t.id}>
+                  <a href={`#/p/${t.project.slug}`} className="lab-numbered-row">
+                    <ProjectIcon project={t.project} size={26} />
+                    <span className="lab-line-main">
+                      <span className="lab-clip">{t.title}</span>
+                      <span className="lab-hint lab-clip">
+                        {t.project.name}
+                        {t.assignee ? ` · ${t.assignee.name}` : ' · sem responsável'}
+                      </span>
+                    </span>
+                    <DueDate task={t} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <section className="lab-panel" aria-labelledby="ov-status">
           <header className="lab-panel-head">
             <h2 id="ov-status">Por status</h2>
           </header>
           <ul className="lab-bars">
-            {Object.entries(STATUS).map(([id, s], i) => (
+            {Object.entries(STATUS).map(([id, st], i) => (
               <li key={id}>
-                <span>{s.label}</span>
+                <span>{st.label}</span>
                 <span className="lab-bar" aria-hidden="true">
                   <i style={{ width: `${(d.projects[id] / total) * 100}%`, animationDelay: `${i * 60}ms` }} />
                 </span>
@@ -142,49 +293,6 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
               </li>
             ))}
           </ul>
-        </section>
-
-        <section className="lab-panel lab-span-2 lab-panel-flush" aria-labelledby="ov-recent">
-          <header className="lab-panel-head">
-            <h2 id="ov-recent">Atualizados recentemente</h2>
-            <a href="#/projects" className="lab-link lab-small">
-              todos os projetos
-            </a>
-          </header>
-          <div className="lab-tablewrap">
-            <table className="lab-table">
-              <thead>
-                <tr>
-                  <th>Projeto</th>
-                  <th>Responsável</th>
-                  <th>Status</th>
-                  <th>Atualizado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.recent.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <a href={`#/p/${p.slug}`} className="lab-pname">
-                        <ProjectIcon project={p} size={30} />
-                        <span>
-                          <strong>{p.name}</strong>
-                          <span className="lab-hint lab-clip">{p.description || '—'}</span>
-                        </span>
-                      </a>
-                    </td>
-                    <td>
-                      <PersonChip person={p.owner} />
-                    </td>
-                    <td>
-                      <StatusBadge status={p.status} />
-                    </td>
-                    <td className="mono">{fmtDate(p.updated_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </section>
       </div>
     </div>

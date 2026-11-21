@@ -9,10 +9,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from deps import aware, current_user, get_db, require_manager
-from models import CATEGORIES, PRIORITIES, STATUSES, Project, User
+from models import CATEGORIES, PRIORITIES, STATUSES, Project, StoredFile, Task, User
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -153,8 +153,6 @@ HEAT_WEEKS, HEAT_ROWS = 12, 7
 
 def activity_heat(dbs) -> dict:
     """Mapa de calor do Overview: tarefas criadas + concluídas por projeto e semana (12 semanas, 7 projetos)."""
-    from models import Task  # import local: models.Task não é usado no resto deste módulo
-
     today = date.today()
     first = today - timedelta(days=today.weekday(), weeks=HEAT_WEEKS - 1)  # segunda-feira da semana mais antiga
     weeks = [first + timedelta(weeks=i) for i in range(HEAT_WEEKS)]
@@ -182,7 +180,7 @@ def overview(dbs=Depends(get_db)):
     live = Project.status.in_(OPEN)
     overdue = dbs.scalar(select(func.count()).where(live, Project.due_date < today)) or 0
     recent = dbs.scalars(
-        select(Project).where(Project.status != "ARCHIVED").order_by(Project.updated_at.desc()).limit(5)
+        select(Project).where(Project.status != "ARCHIVED").order_by(Project.updated_at.desc()).limit(4)
     ).all()
     deadlines = dbs.scalars(
         select(Project).where(live, Project.due_date >= today).order_by(Project.due_date).limit(5)
@@ -192,6 +190,56 @@ def overview(dbs=Depends(get_db)):
         "projects": {s: by_status.get(s, 0) for s in STATUSES},
         "overdue": overdue,
         "members": dbs.scalar(select(func.count()).select_from(User)) or 0,
-        "recent": [out(p) for p in recent],
+        "recent": [{**out(p), "tasks": task_counts(dbs, p.id)} for p in recent],
         "deadlines": [out(p) for p in deadlines],
+        "due_tasks": due_tasks(dbs, today),
+        "feed": activity_feed(dbs),
     }
+
+
+def task_counts(dbs, project_id: int) -> dict:
+    total, done = dbs.execute(
+        select(func.count(), func.sum(case((Task.status == "DONE", 1), else_=0))).where(Task.project_id == project_id)
+    ).one()
+    return {"total": total, "done": done or 0}
+
+
+DUE_DAYS, FEED_SIZE = 7, 8
+
+
+def due_tasks(dbs, today: date) -> list[dict]:
+    """Tarefas abertas que vencem nos próximos 7 dias, atrasadas primeiro."""
+    from routes_tasks import task_out  # import tardio: routes_tasks importa este módulo
+
+    rows = dbs.scalars(
+        select(Task).join(Project)
+        .where(Project.status != "ARCHIVED", Task.status != "DONE", Task.due_date <= today + timedelta(days=DUE_DAYS))
+        .order_by(Task.due_date, Task.id).limit(6)
+    )
+    return [task_out(t) for t in rows]
+
+
+def activity_feed(dbs) -> list[dict]:
+    """O que aconteceu por último, montado das datas que já existem (sem tabela de log).
+
+    Só diz quem fez quando o banco sabe: criou a tarefa (created_by) e enviou o arquivo (uploaded_by).
+    """
+    def proj(p):
+        return {"slug": p.slug, "name": p.name, "icon": p.icon, "color": p.color} if p else None
+
+    def ev(kind, at, text, project, who=None):
+        return {"kind": kind, "at": aware(at).isoformat(), "text": text, "project": proj(project), "who": person(who)}
+
+    live = Project.status != "ARCHIVED"
+    q = lambda col: select(Task).join(Project).where(live, col.is_not(None)).order_by(col.desc()).limit(FEED_SIZE)  # noqa: E731
+    events = [ev("task_new", t.created_at, t.title, t.project, t.created_by) for t in dbs.scalars(q(Task.created_at))]
+    events += [ev("task_done", t.completed_at, t.title, t.project) for t in dbs.scalars(q(Task.completed_at))]
+    events += [
+        ev("project", p.created_at, p.name, p)
+        for p in dbs.scalars(select(Project).where(live).order_by(Project.created_at.desc()).limit(FEED_SIZE))
+    ]
+    events += [
+        ev("file", f.created_at, f.name, f.project, f.uploaded_by)
+        for f in dbs.scalars(select(StoredFile).order_by(StoredFile.created_at.desc()).limit(FEED_SIZE))
+    ]
+    return sorted(events, key=lambda e: e["at"], reverse=True)[:FEED_SIZE]

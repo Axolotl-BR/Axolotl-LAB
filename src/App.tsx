@@ -125,7 +125,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             ))}
           </div>
         </nav>
-        <p className="mono lab-foot">v0.5.0-alpha.2 · Lab ID</p>
+        <p className="mono lab-foot">v0.5.0-alpha.3 · Lab ID</p>
       </aside>
 
       <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}` : route.view}>
