@@ -199,3 +199,39 @@ def test_admin_link_reaproveita_conta_do_discord(app, admin):
     c = TestClient(app)
     c.post(f"/auth/invite/{token(lab_admin.admin_link())}", json={"password": "senha-do-dono-1", "email": "dono@axolotl.br"})
     assert c.get("/api/me").json()["id"] == uid
+
+
+# ── endurecimento ──
+
+def test_limite_de_tentativas_por_email(app, admin):
+    signup(app, invite(admin, email="a@b.co"))
+    for _ in range(routes_labid.LOGIN_TRIES):
+        TestClient(app).post("/auth/password", json={"email": "a@b.co", "password": "errada-errada"})
+    # estourou: nem a senha certa passa até a janela acabar
+    r = TestClient(app).post("/auth/password", json={"email": "a@b.co", "password": "senha-forte-123"})
+    assert r.status_code == 429
+
+
+def test_trocar_senha_derruba_outras_sessoes(app, admin):
+    signup(app, invite(admin, email="a@b.co"))
+    atual = TestClient(app)
+    outra = TestClient(app)
+    for c in (atual, outra):
+        assert c.post("/auth/password", json={"email": "a@b.co", "password": "senha-forte-123"}).status_code == 200
+    r = atual.put("/api/me/lab-id", json={"email": "a@b.co", "password": "outra-senha-456", "current_password": "senha-forte-123"})
+    assert r.status_code == 200
+    assert atual.get("/api/me").status_code == 200
+    assert outra.get("/api/me").status_code == 401
+
+
+def test_cabecalhos_e_recusas(app, admin):
+    r = admin.get("/api/me")
+    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cross-origin-opener-policy"] == "same-origin"
+    # requisição que muda estado vinda de outro site, mesmo sem Origin
+    r = admin.post("/auth/logout", headers={"sec-fetch-site": "cross-site"})
+    assert r.status_code == 403
+    assert admin.get("/api/me").status_code == 200
+    # corpo de API gigante
+    r = admin.post("/api/projects", content=b"x" * (1024 * 1024 + 1), headers={"content-type": "application/json"})
+    assert r.status_code == 413

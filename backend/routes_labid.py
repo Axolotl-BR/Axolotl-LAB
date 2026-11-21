@@ -9,6 +9,7 @@
 - /auth/* já tem rate limit por IP (security.py).
 """
 import base64
+import logging
 import hashlib
 import hmac
 import re
@@ -20,7 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints, field_validator
 
-from deps import aware, current_user, get_db, open_session, require_admin, set_session_cookie, token_hash
+from deps import aware, current_user, find_session, get_db, open_session, require_admin, set_session_cookie, token_hash
+from security import client_ip
 from models import INVITE_ROLES, Invite, Session, User, now
 
 auth_router = APIRouter(prefix="/auth")
@@ -138,11 +140,17 @@ def login_response(request: Request, dbs, user: User) -> JSONResponse:
 
 # ── público: entrar, abrir e aceitar link ──
 
+LOGIN_TRIES, LOGIN_WINDOW = 10, 900  # por e-mail em 15 min: segura força bruta distribuída entre IPs
+
+
 @auth_router.post("/password")
 def login_password(body: Credentials, request: Request, dbs=Depends(get_db)):
+    if not request.app.state.limiter.allow(f"login:{body.email}", LOGIN_TRIES, LOGIN_WINDOW):
+        raise HTTPException(status_code=429, detail="muitas tentativas para este e-mail, aguarde alguns minutos")
     u = dbs.query(User).filter_by(email=body.email).one_or_none()
     ok = verify_password(body.password, u.password_hash if u and u.password_hash else DUMMY)
     if not (ok and u and u.password_hash and u.active):
+        logging.getLogger("uvicorn.error").warning("login falhou: ip=%s", client_ip(request))
         raise HTTPException(status_code=401, detail="e-mail ou senha incorretos")
     return login_response(request, dbs, u)
 
@@ -187,13 +195,15 @@ def accept_invite(token: str, body: Signup, request: Request, dbs=Depends(get_db
 # ── logado: o próprio Lab ID ──
 
 @router.put("/me/lab-id")
-def set_own_lab_id(body: LabIdIn, user: User = Depends(current_user), dbs=Depends(get_db)):
+def set_own_lab_id(body: LabIdIn, request: Request, user: User = Depends(current_user), dbs=Depends(get_db)):
     if user.password_hash and not verify_password(body.current_password or "", user.password_hash):
         raise HTTPException(status_code=403, detail="senha atual incorreta")
     if email_taken(dbs, body.email, but=user.id):
         raise HTTPException(status_code=409, detail="já existe uma conta com este e-mail")
     user.email = body.email
     user.password_hash = hash_password(body.password)
+    keep = find_session(request, dbs)  # trocou a senha: os outros logins (talvez de quem a roubou) caem
+    dbs.query(Session).filter(Session.user_id == user.id, Session.id != (keep.id if keep else 0)).delete()
     dbs.commit()
     return {"email": user.email, "has_lab_id": True}
 

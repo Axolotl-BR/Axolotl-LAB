@@ -52,7 +52,9 @@ class Settings:
         self.allowed_roles = env_list("LAB_ALLOWED_ROLE_IDS")
         # opcional: com o token do bot (TOKEN, igual ao .env do ALT), os cargos são relidos do Discord a cada 5 min (revogação rápida)
         self.bot_token = os.environ.get("TOKEN") or os.environ.get("DISCORD_BOT_TOKEN", "")
-        self.cookie_secure = os.environ.get("COOKIE_SECURE", "0") == "1"
+        # seguro por padrão: Secure sempre que o endereço público é https; COOKIE_SECURE=0/1 força o contrário
+        explicit = os.environ.get("COOKIE_SECURE")
+        self.cookie_secure = explicit == "1" if explicit in ("0", "1") else self.public_url.startswith("https://")
         self.db_path = db.database_path()
 
     @property

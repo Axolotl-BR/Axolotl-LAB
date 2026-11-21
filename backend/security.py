@@ -18,7 +18,10 @@ HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
 }
+MAX_JSON = 1024 * 1024  # corpo de API comum; só o upload (PUT /api/files) passa disso
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -50,7 +53,7 @@ class RateLimiter:
 
 def install(app, public_url: str, *, auth_limit: int = 30) -> None:
     allowed_origin = "{0.scheme}://{0.netloc}".format(urlsplit(public_url))
-    limiter = RateLimiter()
+    limiter = app.state.limiter = RateLimiter()
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -64,7 +67,16 @@ def install(app, public_url: str, *, auth_limit: int = 30) -> None:
         origin = request.headers.get("origin")
         if request.method in UNSAFE and origin and origin != allowed_origin:
             return JSONResponse({"detail": "origem não permitida"}, status_code=403)
+        # navegador moderno diz de onde veio: requisição que muda estado e vem de outro site é recusada mesmo sem Origin
+        if request.method in UNSAFE and request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+            return JSONResponse({"detail": "origem não permitida"}, status_code=403)
+        # shortcut: só olha Content-Length (chunked escapa); upgrade com limite no proxy se virar problema
+        size = int(request.headers.get("content-length") or 0) if request.headers.get("content-length", "").isdigit() else 0
+        if size > MAX_JSON and not (request.method == "PUT" and request.url.path == "/api/files"):
+            return JSONResponse({"detail": "corpo grande demais"}, status_code=413)
         response = await call_next(request)
+        if request.url.path.startswith(("/api/", "/auth/")):
+            response.headers["Cache-Control"] = "no-store"  # resposta de API tem dado da equipe: nada de cache em proxy/navegador
         for k, v in HEADERS.items():
             response.headers.setdefault(k, v)
         if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
