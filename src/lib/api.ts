@@ -46,12 +46,14 @@ export type Overview = {
   recent: (Project & { tasks: { total: number; done: number } })[]
   deadlines: Project[]
   due_tasks: Task[]
+  mine: { total: number; tasks: Task[] }
   feed: {
     kind: 'task_new' | 'task_done' | 'project' | 'file'
     at: string
     text: string
     project: Pick<Project, 'slug' | 'name' | 'icon' | 'color'> | null
     who: Person | null
+    count: number
   }[]
 }
 

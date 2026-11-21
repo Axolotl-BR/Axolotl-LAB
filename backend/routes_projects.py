@@ -174,8 +174,12 @@ def activity_heat(dbs) -> dict:
 
 
 @router.get("/overview")
-def overview(dbs=Depends(get_db)):
+def overview(user: User = Depends(current_user), dbs=Depends(get_db)):
+    from routes_tasks import ordered  # import tardio: routes_tasks importa este módulo
     today = date.today()
+    mine = ordered(dbs.scalars(
+        select(Task).join(Project).where(Task.assignee_id == user.id, Task.status != "DONE", Project.status != "ARCHIVED")
+    ))
     by_status = dict(dbs.execute(select(Project.status, func.count()).group_by(Project.status)).all())
     live = Project.status.in_(OPEN)
     overdue = dbs.scalar(select(func.count()).where(live, Project.due_date < today)) or 0
@@ -193,6 +197,7 @@ def overview(dbs=Depends(get_db)):
         "recent": [{**out(p), "tasks": task_counts(dbs, p.id)} for p in recent],
         "deadlines": [out(p) for p in deadlines],
         "due_tasks": due_tasks(dbs, today),
+        "mine": {"total": len(mine), "tasks": mine[:5]},
         "feed": activity_feed(dbs),
     }
 
@@ -204,7 +209,7 @@ def task_counts(dbs, project_id: int) -> dict:
     return {"total": total, "done": done or 0}
 
 
-DUE_DAYS, FEED_SIZE = 7, 8
+DUE_DAYS, FEED_SIZE, FEED_RAW = 7, 8, 30
 
 
 def due_tasks(dbs, today: date) -> list[dict]:
@@ -231,15 +236,24 @@ def activity_feed(dbs) -> list[dict]:
         return {"kind": kind, "at": aware(at).isoformat(), "text": text, "project": proj(project), "who": person(who)}
 
     live = Project.status != "ARCHIVED"
-    q = lambda col: select(Task).join(Project).where(live, col.is_not(None)).order_by(col.desc()).limit(FEED_SIZE)  # noqa: E731
+    q = lambda col: select(Task).join(Project).where(live, col.is_not(None)).order_by(col.desc()).limit(FEED_RAW)  # noqa: E731
     events = [ev("task_new", t.created_at, t.title, t.project, t.created_by) for t in dbs.scalars(q(Task.created_at))]
     events += [ev("task_done", t.completed_at, t.title, t.project) for t in dbs.scalars(q(Task.completed_at))]
     events += [
         ev("project", p.created_at, p.name, p)
-        for p in dbs.scalars(select(Project).where(live).order_by(Project.created_at.desc()).limit(FEED_SIZE))
+        for p in dbs.scalars(select(Project).where(live).order_by(Project.created_at.desc()).limit(FEED_RAW))
     ]
     events += [
         ev("file", f.created_at, f.name, f.project, f.uploaded_by)
-        for f in dbs.scalars(select(StoredFile).order_by(StoredFile.created_at.desc()).limit(FEED_SIZE))
+        for f in dbs.scalars(select(StoredFile).order_by(StoredFile.created_at.desc()).limit(FEED_RAW))
     ]
-    return sorted(events, key=lambda e: e["at"], reverse=True)[:FEED_SIZE]
+    groups: list[dict] = []
+    for e in sorted(events, key=lambda e: e["at"], reverse=True):
+        who, slug = (e["who"] or {}).get("id"), (e["project"] or {}).get("slug")
+        g = groups[-1] if groups else None
+        # eventos seguidos do mesmo tipo, pessoa e projeto viram uma linha só ("enviou 8 arquivos")
+        if g and e["kind"] != "project" and (g["kind"], g["_who"], g["_slug"]) == (e["kind"], who, slug):
+            g["count"] += 1
+        else:
+            groups.append(e | {"count": 1, "_who": who, "_slug": slug})
+    return [{k: v for k, v in g.items() if not k.startswith("_")} for g in groups[:FEED_SIZE]]

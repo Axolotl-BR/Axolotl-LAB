@@ -1,6 +1,6 @@
 import { Button } from 'prism'
 import { AlertTriangle, CheckCircle2, ChevronRight, FolderPlus, Paperclip, Plus, Rocket, Users } from 'lucide-react'
-import { STATUS } from '../data/lab'
+import { PRIORITY, STATUS } from '../data/lab'
 import { Async, CountUp, PersonChip, ProjectIcon, StatusBadge } from '../components/ui'
 import { DueDate } from '../components/TaskBoard'
 import { fmtDate, useApi, type Overview as OverviewData } from '../lib/api'
@@ -85,6 +85,14 @@ const FEED = {
   file: { icon: Paperclip, verb: 'enviou', fallback: 'Arquivo enviado' },
 } as const
 
+// "enviou 8 arquivos", "3 tarefas concluídas": o texto do evento só aparece quando é um só
+const MANY = {
+  task_new: (n: number) => `${n} tarefas`,
+  task_done: (n: number) => `${n} tarefas concluídas`,
+  project: (n: number) => `${n} projetos`,
+  file: (n: number) => `${n} arquivos`,
+} as const
+
 function Feed({ feed }: { feed: OverviewData['feed'] }) {
   if (feed.length === 0)
     return <p className="lab-hint">Nada por aqui ainda. Tarefas, arquivos e projetos novos aparecem aqui conforme a equipe trabalha.</p>
@@ -100,7 +108,13 @@ function Feed({ feed }: { feed: OverviewData['feed'] }) {
               </span>
               <span className="lab-line-main">
                 <span className="lab-feed-text">
-                  {e.who && k.verb ? (
+                  {e.count > 1 ? (
+                    <>
+                      {e.who && k.verb ? <strong>{e.who.name} </strong> : null}
+                      {k.verb ? `${k.verb} ` : ''}
+                      <em>{MANY[e.kind](e.count)}</em>
+                    </>
+                  ) : e.who && k.verb ? (
                     <>
                       <strong>{e.who.name}</strong> {k.verb} <em>{e.text}</em>
                     </>
@@ -166,12 +180,33 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
       </section>
 
       <div className="lab-dash-grid">
-        <section className="lab-panel lab-span-2" aria-labelledby="ov-heat">
+        <section className="lab-panel lab-span-2" aria-labelledby="ov-mine">
           <header className="lab-panel-head">
-            <h2 id="ov-heat">Atividade</h2>
-            <span className="mono lab-hint">tarefas criadas + concluídas · 12 semanas</span>
+            <h2 id="ov-mine">Pra fazer agora</h2>
+            <a href="#/tasks" className="lab-link lab-small">
+              {d.mine.total > d.mine.tasks.length ? `ver as ${d.mine.total} tarefas` : 'minhas tarefas'}
+            </a>
           </header>
-          <Heat heat={d.heat} />
+          {d.mine.tasks.length === 0 ? (
+            <p className="lab-hint">Nenhuma tarefa aberta com você como responsável.</p>
+          ) : (
+            <ul className="lab-numbered lab-stagger">
+              {d.mine.tasks.map((t) => (
+                <li key={t.id}>
+                  <a href={`#/p/${t.project.slug}`} className="lab-numbered-row">
+                    <ProjectIcon project={t.project} size={26} />
+                    <span className="lab-line-main">
+                      <span className="lab-clip">{t.title}</span>
+                      <span className="lab-hint lab-clip">
+                        {t.project.name} · {PRIORITY[t.priority].label}
+                      </span>
+                    </span>
+                    <DueDate task={t} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="lab-panel" aria-labelledby="ov-dead">
@@ -199,6 +234,21 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
               ))}
             </ol>
           )}
+        </section>
+
+        <section className="lab-panel lab-span-2" aria-labelledby="ov-heat">
+          <header className="lab-panel-head">
+            <h2 id="ov-heat">Atividade</h2>
+            <span className="mono lab-hint">tarefas criadas + concluídas · 12 semanas</span>
+          </header>
+          <Heat heat={d.heat} />
+        </section>
+
+        <section className="lab-panel" aria-labelledby="ov-feed">
+          <header className="lab-panel-head">
+            <h2 id="ov-feed">O que aconteceu</h2>
+          </header>
+          <Feed feed={d.feed} />
         </section>
 
         <section className="lab-panel lab-span-2" aria-labelledby="ov-recent">
@@ -241,11 +291,21 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           </ul>
         </section>
 
-        <section className="lab-panel" aria-labelledby="ov-feed">
+        <section className="lab-panel" aria-labelledby="ov-status">
           <header className="lab-panel-head">
-            <h2 id="ov-feed">O que aconteceu</h2>
+            <h2 id="ov-status">Por status</h2>
           </header>
-          <Feed feed={d.feed} />
+          <ul className="lab-bars">
+            {Object.entries(STATUS).map(([id, st], i) => (
+              <li key={id}>
+                <span>{st.label}</span>
+                <span className="lab-bar" aria-hidden="true">
+                  <i style={{ width: `${(d.projects[id] / total) * 100}%`, animationDelay: `${i * 60}ms` }} />
+                </span>
+                <span className="mono">{d.projects[id]}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="lab-panel lab-span-2" aria-labelledby="ov-due">
@@ -276,23 +336,6 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
               ))}
             </ul>
           )}
-        </section>
-
-        <section className="lab-panel" aria-labelledby="ov-status">
-          <header className="lab-panel-head">
-            <h2 id="ov-status">Por status</h2>
-          </header>
-          <ul className="lab-bars">
-            {Object.entries(STATUS).map(([id, st], i) => (
-              <li key={id}>
-                <span>{st.label}</span>
-                <span className="lab-bar" aria-hidden="true">
-                  <i style={{ width: `${(d.projects[id] / total) * 100}%`, animationDelay: `${i * 60}ms` }} />
-                </span>
-                <span className="mono">{d.projects[id]}</span>
-              </li>
-            ))}
-          </ul>
         </section>
       </div>
     </div>

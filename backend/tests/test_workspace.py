@@ -181,3 +181,15 @@ def test_overview_feed_prazos_e_progresso(projeto, manager):
     manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
     o = manager.get("/api/overview").json()
     assert o["due_tasks"] == [] and o["feed"] == []
+
+
+def test_feed_agrupa_eventos_seguidos_e_overview_traz_minhas_tarefas(projeto, manager):
+    eu = manager.get("/api/me").json()["id"]
+    for i in range(3):
+        manager.post(f"/api/projects/{projeto}/tasks", json={"title": f"t{i}", "assignee_id": None})
+    manager.patch(f"/api/projects/{projeto}", json={"owner_id": eu})
+    manager.post(f"/api/projects/{projeto}/tasks", json={"title": "minha", "assignee_id": eu, "priority": "URGENT"})
+    o = manager.get("/api/overview").json()
+    novas = [e for e in o["feed"] if e["kind"] == "task_new"]
+    assert len(novas) == 1 and novas[0]["count"] == 4  # 4 criações seguidas do mesmo autor no mesmo projeto = 1 linha
+    assert o["mine"]["total"] == 1 and o["mine"]["tasks"][0]["title"] == "minha"
