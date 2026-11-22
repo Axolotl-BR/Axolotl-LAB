@@ -173,6 +173,7 @@ def test_overview_feed_prazos_e_progresso(projeto, manager):
     o = manager.get("/api/overview").json()
     assert [t["title"] for t in o["due_tasks"]] == ["atrasada", "logo"]  # 7 dias, sem as concluídas
     assert o["recent"][0]["tasks"] == {"total": 4, "done": 1}
+    assert o["recent"][0]["open"] == ["atrasada", "logo", "longe"]  # checklist do card: só abertas, por urgência
     kinds = [(e["kind"], e["text"]) for e in o["feed"]]
     assert ("task_done", "feita") in kinds and ("project", "ALT Bot") in kinds
     novo = next(e for e in o["feed"] if e["kind"] == "task_new")

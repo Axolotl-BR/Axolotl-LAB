@@ -194,12 +194,19 @@ def overview(user: User = Depends(current_user), dbs=Depends(get_db)):
         "projects": {s: by_status.get(s, 0) for s in STATUSES},
         "overdue": overdue,
         "members": dbs.scalar(select(func.count()).select_from(User)) or 0,
-        "recent": [{**out(p), "tasks": task_counts(dbs, p.id)} for p in recent],
+        "recent": [{**out(p), "tasks": task_counts(dbs, p.id), "open": open_titles(dbs, p.id)} for p in recent],
         "deadlines": [out(p) for p in deadlines],
         "due_tasks": due_tasks(dbs, today),
         "mine": {"total": len(mine), "tasks": mine[:5]},
         "feed": activity_feed(dbs),
     }
+
+
+def open_titles(dbs, project_id: int) -> list[str]:
+    """Até 3 tarefas abertas do projeto, as mais urgentes primeiro (checklist do card)."""
+    from routes_tasks import ordered  # import tardio: routes_tasks importa este módulo
+    rows = ordered(dbs.scalars(select(Task).where(Task.project_id == project_id, Task.status != "DONE")))
+    return [t["title"] for t in rows[:3]]
 
 
 def task_counts(dbs, project_id: int) -> dict:

@@ -3,6 +3,8 @@ import { AlertTriangle, CheckCircle2, ChevronRight, FolderPlus, Paperclip, Plus,
 import { PRIORITY, STATUS } from '../data/lab'
 import { Async, CountUp, PersonChip, ProjectIcon, StatusBadge } from '../components/ui'
 import { DueDate } from '../components/TaskBoard'
+import { FocusTimer } from '../components/FocusTimer'
+import { MonthCard } from '../components/MonthCard'
 import { fmtDate, useApi, type Overview as OverviewData } from '../lib/api'
 
 export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
@@ -209,31 +211,14 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           )}
         </section>
 
-        <section className="lab-panel" aria-labelledby="ov-dead">
+        <section className="lab-panel" aria-labelledby="ov-month">
           <header className="lab-panel-head">
-            <h2 id="ov-dead">Próximos prazos</h2>
+            <h2 id="ov-month">Este mês</h2>
             <a href="#/calendar" className="lab-link lab-small">
               calendário
             </a>
           </header>
-          {d.deadlines.length === 0 ? (
-            <p className="lab-hint">Nenhum projeto aberto com prazo futuro.</p>
-          ) : (
-            <ol className="lab-numbered lab-stagger">
-              {d.deadlines.map((p, i) => (
-                <li key={p.id}>
-                  <a href={`#/p/${p.slug}`} className="lab-numbered-row">
-                    <span className="lab-num-badge mono">{i + 1}</span>
-                    <span className="lab-line-main">
-                      <span className="lab-clip">{p.name}</span>
-                      <span className="lab-hint">{fmtDate(p.due_date)}</span>
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </a>
-                </li>
-              ))}
-            </ol>
-          )}
+          <MonthCard />
         </section>
 
         <section className="lab-panel lab-span-2" aria-labelledby="ov-heat">
@@ -270,14 +255,22 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
                       <StatusBadge status={p.status} />
                     </span>
                     <span className="lab-hint lab-pcard-desc">{p.description || 'Sem descrição ainda.'}</span>
-                    <span className="lab-pcard-prog">
+                    <span className="lab-pcard-pill">
+                      <span className="mono lab-small">{p.tasks.total ? `${p.tasks.done} de ${p.tasks.total}` : 'sem tarefas'}</span>
                       <span className="lab-bar" aria-hidden="true">
                         <i style={{ width: `${pct}%` }} />
                       </span>
-                      <span className="mono lab-small">
-                        {p.tasks.total ? `${p.tasks.done}/${p.tasks.total} tarefas` : 'sem tarefas'}
-                      </span>
+                      <span className="mono lab-small">{pct}%</span>
                     </span>
+                    {p.open.length > 0 && (
+                      <ul className="lab-pcard-todo">
+                        {p.open.map((t, k) => (
+                          <li key={k}>
+                            <span className="lab-clip">{t}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <span className="lab-pcard-foot">
                       <PersonChip person={p.owner} />
                       <span className="lab-hint lab-small">
@@ -308,7 +301,7 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           </ul>
         </section>
 
-        <section className="lab-panel lab-span-2" aria-labelledby="ov-due">
+        <section className="lab-panel" aria-labelledby="ov-due">
           <header className="lab-panel-head">
             <h2 id="ov-due">Vencendo em 7 dias</h2>
             <a href="#/tasks" className="lab-link lab-small">
@@ -336,6 +329,40 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
               ))}
             </ul>
           )}
+        </section>
+        <section className="lab-panel" aria-labelledby="ov-dead">
+          <header className="lab-panel-head">
+            <h2 id="ov-dead">Próximos prazos</h2>
+            <a href="#/calendar" className="lab-link lab-small">
+              calendário
+            </a>
+          </header>
+          {d.deadlines.length === 0 ? (
+            <p className="lab-hint">Nenhum projeto aberto com prazo futuro.</p>
+          ) : (
+            <ol className="lab-numbered lab-stagger">
+              {d.deadlines.map((p, i) => (
+                <li key={p.id}>
+                  <a href={`#/p/${p.slug}`} className="lab-numbered-row">
+                    <span className="lab-num-badge mono">{i + 1}</span>
+                    <span className="lab-line-main">
+                      <span className="lab-clip">{p.name}</span>
+                      <span className="lab-hint">{fmtDate(p.due_date)}</span>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section className="lab-panel" aria-labelledby="ov-focus">
+          <header className="lab-panel-head">
+            <h2 id="ov-focus">Foco</h2>
+            <span className="mono lab-hint">25 · 5 · 25 · 15 min</span>
+          </header>
+          <FocusTimer />
         </section>
       </div>
     </div>

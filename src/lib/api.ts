@@ -43,7 +43,7 @@ export type Overview = {
   projects: Record<string, number>
   overdue: number
   members: number
-  recent: (Project & { tasks: { total: number; done: number } })[]
+  recent: (Project & { tasks: { total: number; done: number }; open: string[] })[]
   deadlines: Project[]
   due_tasks: Task[]
   mine: { total: number; tasks: Task[] }

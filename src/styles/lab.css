@@ -741,3 +741,32 @@ html, body { background: var(--prism-neutral-950, #09090d); }
   .lab-stat-value { font-size: 1.6rem; }
   .lab-stat .lab-hint { font-size: 0.75rem; }
 }
+
+/* Calendar card, Foco e checklist do card de projeto (inspirados no Pin UI, no visual plano do Lab) */
+.lab-mcard { display: grid; gap: 12px; }
+.lab-mcard-head { display: flex; align-items: baseline; gap: 10px; }
+.lab-mcard-day { font-size: 2rem; line-height: 1; }
+.lab-mcard-month { color: var(--text-secondary, #90909d); }
+.lab-mcard-weeks { display: flex; gap: 4px; }
+.lab-mcard-weeks i { flex: 1; height: 4px; border-radius: 99px; background: var(--border-subtle, #20202a); overflow: hidden; }
+.lab-mcard-weeks b { display: block; height: 100%; background: var(--prism-primary, #8f00ff); }
+.lab-mcard-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.lab-mcard-wd { font-size: 11px; color: var(--text-muted, #90909d); padding-bottom: 4px; }
+.lab-mcard-d { position: relative; display: grid; place-items: center; height: 30px; font-size: 12px; border-radius: 50%; }
+.lab-mcard-d.is-today { background: var(--prism-primary, #8f00ff); color: #fff; }
+.lab-mcard-d.has-open::after, .lab-mcard-d.has-done::after { content: ''; position: absolute; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--prism-primary-hover, #a34aff); }
+.lab-mcard-d.has-done::after { background: var(--text-muted, #90909d); }
+.lab-mcard-d.is-today::after { background: #fff; }
+
+.lab-focus { display: grid; gap: 14px; }
+.lab-focus-top { display: grid; gap: 4px; }
+.lab-focus-time { font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.lab-focus-seg { display: flex; gap: 4px; height: 10px; }
+.lab-focus-seg i { flex-basis: 0; border-radius: 4px; background: var(--border-subtle, #20202a); overflow: hidden; }
+.lab-focus-seg i.is-done { background: var(--prism-primary, #8f00ff); }
+.lab-focus-seg b { display: block; height: 100%; background: var(--prism-primary, #8f00ff); }
+
+.lab-pcard-pill { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; color: var(--text-secondary, #90909d); }
+.lab-pcard-todo { list-style: none; display: grid; gap: 6px; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--border-subtle, #20202a); font-size: 0.85rem; }
+.lab-pcard-todo li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lab-pcard-todo li::before { content: ''; flex: none; width: 12px; height: 12px; border: 1.5px solid var(--text-muted, #90909d); border-radius: 50%; }
