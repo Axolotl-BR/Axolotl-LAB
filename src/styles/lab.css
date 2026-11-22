@@ -634,6 +634,17 @@ html, body { background: var(--prism-neutral-950, #09090d); }
 .lab-main > * { max-width: 1240px; }
 .lab-top h1, .lab-space-title h1 { font-size: clamp(1.5rem, 2.4vw, 2rem); font-weight: 600; letter-spacing: -0.03em; }
 
+/* saudação + barra de atalhos em pílula */
+.lab-top { flex-wrap: wrap; }
+.lab-hello > span { display: block; font-size: 0.9rem; color: var(--text-secondary, #b4b4c0); margin-bottom: 2px; }
+.lab-wave { display: inline-block; transform-origin: 70% 70%; animation: lab-wave 1.6s ease-in-out 0.3s 1; }
+@keyframes lab-wave { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20% { transform: rotate(-8deg); } 40% { transform: rotate(-4deg); } 50% { transform: rotate(10deg); } }
+.lab-pills { margin-left: auto; display: flex; gap: 2px; padding: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--surface, #101015); border: 1px solid var(--border-subtle, #20202a); border-radius: 999px; }
+.lab-pills a { flex: none; padding: 8px 16px; border-radius: 999px; font-size: 0.85rem; color: var(--text-secondary, #b4b4c0); text-decoration: none; transition: background-color 0.15s ease, color 0.15s ease; }
+.lab-pills a:hover { background: var(--surface-hover, #1c1c25); color: var(--text-primary, #f0f0f4); }
+.lab-pills a.is-active { background: var(--prism-primary, #8f00ff); color: #fff; }
+.lab-pills a:focus-visible { outline: 2px solid var(--prism-primary-hover, #a34aff); outline-offset: 2px; }
+
 /* superfícies planas */
 .lab-card, .lab-panel, .lab-stat, .lab-task, .lab-tablewrap, .lab-cal { background: var(--surface, #101015); border: 1px solid var(--border-subtle, #20202a); }
 .lab-card, .lab-panel, .lab-stat, .lab-tablewrap { border-radius: var(--radius-lg, 14px); }

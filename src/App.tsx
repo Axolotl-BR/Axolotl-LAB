@@ -23,6 +23,7 @@ import { FileBox } from './components/FileBox'
 
 const items = navGroups.flatMap((g) => g.items)
 const INVITE = '#/convite/'
+const pills = (['overview', 'projects', 'tasks', 'calendar', 'members'] as const).map((id) => items.find((i) => i.id === id)!)
 
 // rotas por hash: #/overview, #/projects, #/p/<slug>, ...
 type Route = { view: ViewId } | { space: string }
@@ -131,8 +132,24 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
       <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}` : route.view}>
         {!isSpace && (
           <header className="lab-top">
-            <h1>{title}</h1>
+            {route.view === 'overview' ? (
+              <div className="lab-hello">
+                <span>Bem-vindo de volta,</span>
+                <h1>
+                  {me.name.split(' ')[0]} <span className="lab-wave" aria-hidden="true">👋</span>
+                </h1>
+              </div>
+            ) : (
+              <h1>{title}</h1>
+            )}
             {route.view === 'infra' ? <Badge label={`snapshot ${SNAPSHOT_DATE}`} tone="warning" size="sm" dot /> : null}
+            <nav className="lab-pills" aria-label="Atalhos">
+              {pills.map((n) => (
+                <a key={n.id} href={`#/${n.id}`} className={route.view === n.id ? 'is-active' : ''} aria-current={route.view === n.id ? 'page' : undefined}>
+                  {n.label}
+                </a>
+              ))}
+            </nav>
           </header>
         )}
         {isSpace ? (
