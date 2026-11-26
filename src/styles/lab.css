@@ -469,22 +469,25 @@ a {
 .lab-cal-cell.is-out { background: color-mix(in srgb, var(--prism-neutral-950, #09080d) 60%, var(--surface, #121017)); }
 .lab-cal-day { font-size: 12px; color: var(--text-secondary, #b4b4c0); width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; }
 .lab-cal-cell.is-today .lab-cal-day { background: var(--prism-primary, #8f00ff); color: #fff; }
-.lab-cal-item { display: block; width: 100%; padding: 2px 8px; border: 0; border-left: 2px solid var(--c, var(--border-default)); border-radius: 4px; background: color-mix(in srgb, var(--c, transparent) 12%, transparent); color: inherit; font: inherit; font-size: 12px; line-height: 18px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color 0.15s var(--ease); }
-a.lab-cal-item:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
+/* item do calendário: texto com um ponto na cor do projeto (cheio = entrega, anel = tarefa), como na agenda do celular.
+   A cor fica no ponto, não numa borda nem no fundo. */
+.lab-cal-item { display: block; width: 100%; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; font-size: 12px; line-height: 18px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color 0.15s var(--ease); }
+.lab-cal-item::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--c, var(--text-muted)); vertical-align: middle; }
+.lab-cal-item.is-task::before { background: none; box-shadow: inset 0 0 0 1.5px var(--c, var(--text-muted)); }
+a.lab-cal-item:hover, .lab-cal-item.is-event:hover { background: var(--surface-hover, #1c1c25); }
 .lab-cal-item:focus-visible { outline: 2px solid var(--prism-primary-hover, #a34aff); outline-offset: 1px; }
 .lab-cal-item.is-project { font-weight: 500; }
-/* feriado: texto apagado, sem caixa (não é tarefa); data da equipe: traço do acento */
-.lab-cal-item.is-holiday { border-left-color: transparent; background: none; padding-left: 2px; color: var(--text-muted); cursor: default; }
+/* feriado: só o nome, apagado (o dia já fica vermelho); data da equipe: ponto do acento */
+.lab-cal-item.is-holiday { color: var(--text-muted); cursor: default; }
+.lab-cal-item.is-holiday::before { display: none; }
 .lab-cal-item.is-event { --c: var(--prism-purple-300, #c085ff); cursor: pointer; }
-.lab-cal-item.is-event:hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
 .lab-cal-day.is-holiday { color: var(--holiday); }
 .lab-cal-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; }
 .lab-cal-legend span { display: inline-flex; align-items: center; gap: 8px; }
-.lab-cal-legend span::before { content: ''; width: 2px; height: 12px; border-radius: 1px; background: var(--border-strong, #41414d); }
-.lab-cal-legend .is-holiday::before { width: 8px; height: 8px; border-radius: 50%; background: var(--holiday); }
+.lab-cal-legend span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary, #90909d); }
+.lab-cal-legend .is-holiday::before { background: var(--holiday); }
 .lab-cal-legend .is-event::before { background: var(--prism-purple-300, #c085ff); }
-.lab-cal-legend .is-project::before, .lab-cal-legend .is-task::before { background: var(--text-secondary, #90909d); }
-.lab-cal-legend .is-task::before { opacity: 0.5; }
+.lab-cal-legend .is-task::before { background: none; box-shadow: inset 0 0 0 1.5px var(--text-secondary, #90909d); }
 .lab-cal-item.is-done { text-decoration: line-through; opacity: 0.6; }
 .lab-cal-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .lab-agenda { margin-top: 24px; }
