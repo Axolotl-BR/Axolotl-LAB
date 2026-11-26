@@ -147,10 +147,15 @@ def test_meu_lab_id_para_conta_do_discord(app, admin):
     assert admin.put("/api/me/lab-id", json={"email": "dono@axolotl.br", "password": "nova-senha-2222", "current_password": "senha-do-dono-1"}).status_code == 200
 
 
-def test_role_no_corpo_e_ignorado(app, admin):
-    c, _ = signup(app, invite(admin, email="a@b.co"), role="ADMIN")
-    assert c.get("/api/me").json()["role"] == "MEMBER"
-    c.put("/api/me/lab-id", json={"email": "a@b.co", "password": "senha-forte-999", "current_password": "senha-forte-123", "role": "ADMIN"})
+def test_role_no_corpo_e_recusado(app, admin):
+    # mass assignment: campo que a rota não conhece dá 422 (antes era ignorado em silêncio)
+    tok = invite(admin, email="a@b.co")
+    c, r = signup(app, tok, role="ADMIN")
+    assert r.status_code == 422 and c.get("/api/me").status_code == 401
+    c, r = signup(app, tok)  # o convite não foi gasto
+    assert r.status_code == 200
+    r = c.put("/api/me/lab-id", json={"email": "a@b.co", "password": "senha-forte-999", "current_password": "senha-forte-123", "role": "ADMIN"})
+    assert r.status_code == 422
     assert c.get("/api/me").json()["role"] == "MEMBER"
 
 

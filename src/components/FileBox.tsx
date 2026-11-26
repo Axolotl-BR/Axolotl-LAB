@@ -43,7 +43,7 @@ function send(file: File, project: string, onProgress: (p: number) => void): Pro
 export function FileBox({ project, meId, canManage }: { project?: string; meId: number; canManage: boolean }) {
   const [filter, setFilter] = useState('')
   const scope = project ?? filter
-  const { data, error, loading, reload } = useApi<Listing>(`/api/files${scope ? `?project=${scope}` : ''}`)
+  const { data, error, loading, reload } = useApi<Listing>(`/api/files${scope ? `?${new URLSearchParams({ project: scope })}` : ''}`)
   const projects = useApi<Project[]>('/api/projects').data ?? []
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)
@@ -114,7 +114,7 @@ export function FileBox({ project, meId, canManage }: { project?: string; meId: 
         <div key={s.name} className="lab-sending lab-enter" role="status">
           <span className="lab-clip">{s.name}</span>
           <span className="lab-bar" aria-hidden="true">
-            <i className="is-live" style={{ width: `${Math.round(s.progress * 100)}%` }} />
+            <i style={{ width: `${Math.round(s.progress * 100)}%` }} />
           </span>
           <span className="mono lab-hint">{Math.round(s.progress * 100)}%</span>
         </div>
@@ -137,7 +137,7 @@ export function FileBox({ project, meId, canManage }: { project?: string; meId: 
         {data && data.files.length === 0 ? (
           <p className="lab-hint">Nenhum arquivo {scope ? 'neste projeto' : 'ainda'}.</p>
         ) : (
-          <ul className="lab-filelist lab-stagger">
+          <ul className="lab-filelist">
             {data?.files.map((f) => (
               <li key={f.id} className="lab-card lab-file">
                 {f.previewable ? (

@@ -19,10 +19,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import AfterValidator, StringConstraints, field_validator
 
+from activity import log
 from deps import aware, current_user, find_session, get_db, open_session, require_admin, set_session_cookie, token_hash
-from security import client_ip
+from security import StrictModel, client_ip
 from models import INVITE_ROLES, Invite, Session, User, now
 
 auth_router = APIRouter(prefix="/auth")
@@ -32,7 +33,17 @@ INVITE_DAYS = 7
 RESET_HOURS = 24
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Password = Annotated[str, StringConstraints(min_length=10, max_length=128)]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+# controle e marcas de direção (U+202E etc.) deixariam um nome se passar por outro na tela
+HIDDEN = re.compile(r"[\x00-\x1f\x7f​-‏‪-‮⁦-⁩﻿]")
+
+
+def visible(v: str) -> str:
+    if HIDDEN.search(v):
+        raise ValueError("o nome tem caracteres invisíveis")
+    return v
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), AfterValidator(visible)]
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}  # ~16 MB por verificação: cabe nos 512 MB da ShardCloud
 
 
@@ -62,7 +73,7 @@ def clean_email(v: str) -> str:
     return v
 
 
-class Credentials(BaseModel):
+class Credentials(StrictModel):
     email: str
     password: Annotated[str, StringConstraints(max_length=128)]
 
@@ -72,7 +83,7 @@ class Credentials(BaseModel):
         return v.strip().lower()[:254]
 
 
-class Signup(BaseModel):
+class Signup(StrictModel):
     name: Name | None = None  # obrigatório no convite; ignorado na redefinição
     email: str | None = None
     password: Password
@@ -83,7 +94,7 @@ class Signup(BaseModel):
         return None if v in (None, "") else clean_email(v)
 
 
-class LabIdIn(BaseModel):
+class LabIdIn(StrictModel):
     email: str
     password: Password
     current_password: str | None = None
@@ -94,7 +105,7 @@ class LabIdIn(BaseModel):
         return clean_email(v)
 
 
-class InviteIn(BaseModel):
+class InviteIn(StrictModel):
     email: str | None = None
     role: Literal[INVITE_ROLES] = "MEMBER"  # type: ignore[valid-type]
 
@@ -104,8 +115,15 @@ class InviteIn(BaseModel):
         return None if v in (None, "") else clean_email(v)
 
 
-class UserPatch(BaseModel):
-    active: bool
+class UserPatch(StrictModel):
+    """O que o ADMIN muda em outra pessoa. ADMIN segue nascendo só de LAB_ALLOWED_IDS, por isso não está aqui."""
+
+    active: bool | None = None
+    role: Literal[INVITE_ROLES] | None = None  # type: ignore[valid-type]
+
+
+class NameIn(StrictModel):
+    name: Name
 
 
 def link(request: Request, token: str) -> str:
@@ -151,7 +169,11 @@ def login_password(body: Credentials, request: Request, dbs=Depends(get_db)):
     ok = verify_password(body.password, u.password_hash if u and u.password_hash else DUMMY)
     if not (ok and u and u.password_hash and u.active):
         logging.getLogger("uvicorn.error").warning("login falhou: ip=%s", client_ip(request))
+        # o e-mail digitado não é guardado (pode ser uma senha no campo errado); só a conta, quando ela existe
+        log(dbs, u, "auth.login_failed", subject=u.name if u else "", ip=client_ip(request))
+        dbs.commit()
         raise HTTPException(status_code=401, detail="e-mail ou senha incorretos")
+    log(dbs, u, "auth.login", subject=u.name, detail={"method": "lab_id"}, ip=client_ip(request))
     return login_response(request, dbs, u)
 
 
@@ -178,6 +200,7 @@ def accept_invite(token: str, body: Signup, request: Request, dbs=Depends(get_db
             u.email = body.email
         dbs.query(Session).filter_by(user_id=u.id).delete()  # senha nova derruba os logins antigos
         u.password_hash = hash_password(body.password)
+        log(dbs, u, "auth.password_reset", subject=u.name, ip=client_ip(request))
     else:
         email = inv.email or body.email
         if not email or not body.name:
@@ -188,6 +211,7 @@ def accept_invite(token: str, body: Signup, request: Request, dbs=Depends(get_db
             raise HTTPException(status_code=409, detail="já existe uma conta com este e-mail")
         u = User(name=body.name, email=email, password_hash=hash_password(body.password), role=inv.role)
         dbs.add(u)
+        log(dbs, u, "team.joined", subject=u.name, detail={"role": inv.role})
     inv.used_at = now()
     return login_response(request, dbs, u)
 
@@ -200,12 +224,23 @@ def set_own_lab_id(body: LabIdIn, request: Request, user: User = Depends(current
         raise HTTPException(status_code=403, detail="senha atual incorreta")
     if email_taken(dbs, body.email, but=user.id):
         raise HTTPException(status_code=409, detail="já existe uma conta com este e-mail")
+    log(dbs, user, "auth.password_changed", subject=user.name, detail={"created": not user.password_hash}, ip=client_ip(request))
     user.email = body.email
     user.password_hash = hash_password(body.password)
     keep = find_session(request, dbs)  # trocou a senha: os outros logins (talvez de quem a roubou) caem
     dbs.query(Session).filter(Session.user_id == user.id, Session.id != (keep.id if keep else 0)).delete()
     dbs.commit()
     return {"email": user.email, "has_lab_id": True}
+
+
+@router.patch("/me")
+def rename(body: NameIn, user: User = Depends(current_user), dbs=Depends(get_db)):
+    """O próprio nome no Lab. Vale para todos os logins (o do Discord não sobrescreve mais)."""
+    if body.name != user.name:
+        log(dbs, user, "team.renamed", subject=body.name, detail={"from": user.name})
+        user.name = body.name
+        dbs.commit()
+    return {"name": user.name}
 
 
 # ── ADMIN: pessoas, convites e redefinição ──
@@ -235,9 +270,16 @@ def target(dbs, user_id: int, me: User) -> User:
 @router.patch("/admin/users/{user_id}")
 def update_user(user_id: int, body: UserPatch, me: User = Depends(require_admin), dbs=Depends(get_db)):
     u = target(dbs, user_id, me)
-    u.active = body.active
-    if not body.active:
-        dbs.query(Session).filter_by(user_id=u.id).delete()
+    if body.active is None and body.role is None:
+        raise HTTPException(status_code=422, detail="nada para mudar")
+    if body.role is not None and body.role != u.role:  # vale na próxima requisição: o papel é lido do banco a cada uma
+        log(dbs, me, "access.role", subject=u.name, detail={"from": u.role, "to": body.role})
+        u.role = body.role
+    if body.active is not None and body.active != u.active:
+        log(dbs, me, "access.reactivated" if body.active else "access.deactivated", subject=u.name)
+        u.active = body.active
+        if not body.active:
+            dbs.query(Session).filter_by(user_id=u.id).delete()
     dbs.commit()
     return user_out(u)
 
@@ -247,6 +289,7 @@ def reset_link(user_id: int, request: Request, me: User = Depends(require_admin)
     u = target(dbs, user_id, me)
     if not u.active:
         raise HTTPException(status_code=409, detail="reative a conta antes")
+    log(dbs, me, "access.reset_link", subject=u.name)
     _, url = new_link(dbs, request, kind="RESET", role=u.role, user_id=u.id, created_by_id=me.id,
                       expires_at=now() + timedelta(hours=RESET_HOURS))
     return {"url": url, "expires_hours": RESET_HOURS}
@@ -266,16 +309,18 @@ def list_invites(dbs=Depends(get_db)):
 def create_invite(body: InviteIn, request: Request, me: User = Depends(require_admin), dbs=Depends(get_db)):
     if body.email and email_taken(dbs, body.email):
         raise HTTPException(status_code=409, detail="já existe uma conta com este e-mail")
+    log(dbs, me, "access.invite_created", subject=body.email or "", detail={"role": body.role})
     inv, url = new_link(dbs, request, kind="INVITE", email=body.email, role=body.role, created_by_id=me.id,
                         expires_at=now() + timedelta(days=INVITE_DAYS))
     return invite_out(inv) | {"url": url}  # o link só aparece aqui, uma vez
 
 
-@router.delete("/admin/invites/{invite_id}", status_code=204, dependencies=[Depends(require_admin)])
-def revoke_invite(invite_id: int, dbs=Depends(get_db)):
+@router.delete("/admin/invites/{invite_id}", status_code=204)
+def revoke_invite(invite_id: int, me: User = Depends(require_admin), dbs=Depends(get_db)):
     inv = dbs.get(Invite, invite_id)
     if not inv or inv.kind != "INVITE":
         raise HTTPException(status_code=404, detail="convite não encontrado")
+    log(dbs, me, "access.invite_revoked", subject=inv.email or "", detail={"role": inv.role})
     dbs.delete(inv)
     dbs.commit()
     return Response(status_code=204)

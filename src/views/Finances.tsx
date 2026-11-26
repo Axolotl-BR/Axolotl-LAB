@@ -46,7 +46,7 @@ export function Finances() {
       <Async loading={loading && !data} error={error} onRetry={reload}>
         {data && (
           <>
-            <section className="lab-tiles lab-stagger" aria-label="Resumo financeiro">
+            <section className="lab-tiles" aria-label="Resumo financeiro">
               {[
                 { label: 'Entradas no mês', v: data.month.in, tone: 'is-in' },
                 { label: 'Saídas no mês', v: data.month.out, tone: 'is-out' },
@@ -54,7 +54,7 @@ export function Finances() {
                 { label: 'Caixa total', v: data.total.balance, tone: data.total.balance < 0 ? 'is-out' : '' },
               ].map((t) => (
                 <article key={t.label} className={`lab-card ${t.tone}`}>
-                  <span className="mono lab-label">{t.label}</span>
+                  <span className="lab-label">{t.label}</span>
                   <strong className="lab-value lab-money">
                     <CountUp value={t.v} format={fmtMoney} />
                   </strong>
@@ -101,14 +101,14 @@ export function MoneyChart({ history, current, onPick }: { history: FinanceData[
   const max = Math.max(1, ...history.flatMap((h) => [h.in, h.out]))
   return (
     <div className="lab-chart" role="list">
-      {history.map((h, i) => {
+      {history.map((h) => {
         const short = new Date(`${h.month}-01T00:00:00`).toLocaleDateString('pt-BR', { month: 'short' })
         const text = `${fmtMonth(h.month)}: entradas ${fmtMoney(h.in)}, saídas ${fmtMoney(h.out)}`
         const body = (
           <>
             <span className="lab-chart-bars" aria-hidden="true">
-              <i className="is-in" style={{ height: `${(h.in / max) * 100}%`, animationDelay: `${i * 35}ms` }} />
-              <i className="is-out" style={{ height: `${(h.out / max) * 100}%`, animationDelay: `${i * 35 + 20}ms` }} />
+              <i className="is-in" style={{ height: `${(h.in / max) * 100}%` }} />
+              <i className="is-out" style={{ height: `${(h.out / max) * 100}%` }} />
             </span>
             <span className="mono lab-hint">{short.replace('.', '')}</span>
           </>

@@ -180,3 +180,58 @@ class FinanceEntry(Base):
 
     project: Mapped[Project | None] = relationship()
     created_by: Mapped[User | None] = relationship()
+
+
+# quem vê cada registro do histórico: TEAM = todo logado, MANAGER = ADMIN e MANAGER, ADMIN = só ADMIN
+SCOPES = {"ADMIN": ("TEAM", "MANAGER", "ADMIN"), "MANAGER": ("TEAM", "MANAGER"), "MEMBER": ("TEAM",)}
+
+
+class Activity(Base):
+    """Histórico (Activity): quem fez o quê, quando e em qual projeto. Também é o registro de auditoria.
+
+    Só nome da coisa e o que mudou: nunca senha, token ou conteúdo de arquivo.
+    """
+
+    __tablename__ = "activity"
+    __table_args__ = (Index("ix_activity_project_id", "project_id"), Index("ix_activity_action_at", "action", "at"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(40))
+    scope: Mapped[str] = mapped_column(String(8), default="TEAM")
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    ip: Mapped[str | None] = mapped_column(String(64))
+
+    actor: Mapped[User | None] = relationship()
+    project: Mapped[Project | None] = relationship()
+
+
+class Todo(Base):
+    """Lista pessoal de afazeres: só o dono vê e mexe (checado na consulta, por user_id)."""
+
+    __tablename__ = "todos"
+    __table_args__ = (Index("ix_todos_user_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CalendarEvent(Base):
+    """Data importante posta à mão no calendário (lançamento, evento da comunidade). Feriados são calculados."""
+
+    __tablename__ = "calendar_events"
+    __table_args__ = (Index("ix_calendar_events_date", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    date: Mapped[date] = mapped_column(Date)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    created_by: Mapped[User | None] = relationship()

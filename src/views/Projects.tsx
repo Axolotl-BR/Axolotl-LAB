@@ -48,7 +48,7 @@ export function Projects({ canManage, onNew, version }: { canManage: boolean; on
       <Async loading={loading && !data} error={error} onRetry={reload}>
         {data && data.length === 0 ? (
           <section className="lab-card lab-empty">
-            <span className="mono lab-label">{filtering ? 'sem resultado' : 'nenhum projeto'}</span>
+            <span className="lab-label">{filtering ? 'Sem resultado' : 'Nenhum projeto'}</span>
             <p>{filtering ? 'Nenhum projeto bate com esses filtros.' : 'Ainda não há projetos cadastrados.'}</p>
           </section>
         ) : (

@@ -1,29 +1,65 @@
-import { Button } from 'prism'
-import { AlertTriangle, CheckCircle2, ChevronRight, FolderPlus, Paperclip, Plus, Rocket, Users } from 'lucide-react'
+import { useState } from 'react'
+import { Button, useToast } from 'prism'
+import { CheckCircle2, ChevronRight, FolderPlus, Paperclip, Plus } from 'lucide-react'
 import { PRIORITY, STATUS } from '../data/lab'
 import { Async, CountUp, PersonChip, ProjectIcon, StatusBadge } from '../components/ui'
 import { DueDate } from '../components/TaskBoard'
 import { FocusTimer } from '../components/FocusTimer'
 import { MonthCard } from '../components/MonthCard'
-import { fmtDate, useApi, type Overview as OverviewData } from '../lib/api'
+import { TodoList } from '../components/TodoList'
+import { ago, api, fmtDate, useApi, type Overview as OverviewData, type Task } from '../lib/api'
 
 export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
   const { data, error, loading, reload } = useApi<OverviewData>('/api/overview')
   return (
-    <Async loading={loading} error={error} onRetry={reload}>
-      {data && <Body d={data} canManage={canManage} onNew={onNew} />}
+    <Async loading={loading && !data} error={error} onRetry={reload}>
+      {data && <Body d={data} canManage={canManage} onNew={onNew} onChanged={reload} />}
     </Async>
   )
 }
 
-const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
-function ago(iso: string) {
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
-  if (min < 1) return 'agora'
-  if (min < 60) return rtf.format(-min, 'minute')
-  if (min < 60 * 24) return rtf.format(-Math.round(min / 60), 'hour')
-  if (min < 60 * 24 * 30) return rtf.format(-Math.round(min / 1440), 'day')
-  return fmtDate(iso)
+// Tarefas com a pessoa como responsável: marcar a caixa conclui de verdade (PATCH status DONE).
+function MineList({ tasks, total, onChanged }: { tasks: Task[]; total: number; onChanged: () => void }) {
+  const toast = useToast()
+  const [closing, setClosing] = useState<Set<number>>(new Set())
+  async function finish(t: Task) {
+    setClosing((s) => new Set(s).add(t.id))
+    try {
+      await api(`/api/tasks/${t.id}`, { method: 'PATCH', body: { status: 'DONE' } })
+      toast.show({ title: 'Tarefa concluída', description: t.title, tone: 'success' })
+      onChanged()
+    } catch (e) {
+      setClosing((s) => new Set([...s].filter((id) => id !== t.id)))
+      toast.show({ title: 'Não foi possível concluir', description: (e as Error).message, tone: 'danger' })
+    }
+  }
+  const shown = tasks.filter((t) => !closing.has(t.id))
+  if (shown.length === 0) return <p className="lab-hint">Nenhuma tarefa aberta com você como responsável.</p>
+  return (
+    <ul className="lab-numbered">
+      {shown.map((t) => (
+        <li key={t.id} className="lab-mine">
+          <input type="checkbox" className="lab-check" aria-label={`Concluir ${t.title}`} onChange={() => finish(t)} />
+          <a href={`#/p/${t.project.slug}/${t.id}`} className="lab-numbered-row">
+            <span className="lab-line-main">
+              <span className="lab-clip">{t.title}</span>
+              <span className="lab-hint lab-clip">
+                {t.project.name} · {PRIORITY[t.priority].label}
+              </span>
+            </span>
+            <DueDate task={t} />
+          </a>
+        </li>
+      ))}
+      {total > tasks.length ? (
+        <li>
+          <a href="#/tasks" className="lab-link lab-small">
+            mais {total - tasks.length} em My Tasks
+          </a>
+        </li>
+      ) : null}
+    </ul>
+  )
 }
 
 // sem dados, o mapa aparece apagado (mesmo formato) com a explicação por cima
@@ -41,7 +77,7 @@ function Heat({ heat }: { heat: OverviewData['heat'] }) {
         aria-hidden={empty || undefined}
         aria-label={empty ? undefined : 'Tarefas criadas e concluídas por projeto e semana'}
       >
-      {(empty ? GHOST : heat.rows).map((r, ri) => (
+      {(empty ? GHOST : heat.rows).map((r) => (
         <div key={r.slug} className="lab-heat-row" role="row">
           <a href={`#/p/${r.slug}`} className="lab-heat-name lab-clip" role="rowheader">
             {r.name}
@@ -53,7 +89,7 @@ function Heat({ heat }: { heat: OverviewData['heat'] }) {
               className="lab-heat-cell"
               title={`${r.name}, semana de ${label(heat.weeks[i])}: ${n}`}
               aria-label={`semana de ${label(heat.weeks[i])}: ${n}`}
-              style={{ '--k': n / max, animationDelay: `${(ri * 12 + i) * 12}ms` } as React.CSSProperties}
+              style={{ '--k': n / max } as React.CSSProperties}
             />
           ))}
         </div>
@@ -99,7 +135,7 @@ function Feed({ feed }: { feed: OverviewData['feed'] }) {
   if (feed.length === 0)
     return <p className="lab-hint">Nada por aqui ainda. Tarefas, arquivos e projetos novos aparecem aqui conforme a equipe trabalha.</p>
   return (
-    <ol className="lab-feed lab-stagger">
+    <ol className="lab-feed">
       {feed.map((e, i) => {
         const k = FEED[e.kind]
         return (
@@ -139,12 +175,12 @@ function Feed({ feed }: { feed: OverviewData['feed'] }) {
   )
 }
 
-function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; onNew: () => void }) {
+function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: boolean; onNew: () => void; onChanged: () => void }) {
   const total = Object.values(d.projects).reduce((a, b) => a + b, 0)
   if (total === 0)
     return (
       <section className="lab-card lab-empty">
-        <span className="mono lab-label">workspace vazio</span>
+        <span className="lab-label">Workspace vazio</span>
         <p>Nenhum projeto cadastrado ainda. Cada projeto ganha uma página própria com status, responsáveis, tarefas e arquivos.</p>
         {canManage ? (
           <div>
@@ -156,23 +192,19 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
       </section>
     )
 
+  // número, rótulo e o que ele conta; só o atraso ganha cor, e só quando existe
   const tiles = [
-    { label: 'Ativos', value: d.projects.ACTIVE, hint: 'projetos em andamento', icon: Rocket, tone: 'is-brand' },
-    { label: 'Concluídos', value: d.projects.COMPLETED, hint: 'projetos entregues', icon: CheckCircle2, tone: 'is-ok' },
-    { label: 'Atrasados', value: d.overdue, hint: 'prazo vencido, ainda abertos', icon: AlertTriangle, tone: d.overdue > 0 ? 'is-warn' : '' },
-    { label: 'Membros', value: d.members, hint: 'já entraram no Lab', icon: Users, tone: '' },
+    { label: 'Projetos ativos', value: d.projects.ACTIVE, hint: 'em andamento agora' },
+    { label: 'Concluídos', value: d.projects.COMPLETED, hint: 'projetos entregues' },
+    { label: 'Atrasados', value: d.overdue, hint: 'prazo vencido, ainda abertos', warn: d.overdue > 0 },
+    { label: 'Pessoas', value: d.members, hint: 'com acesso ao Lab' },
   ]
   return (
     <div className="lab-dash">
-      <section className="lab-stats lab-stagger" aria-label="Resumo">
+      <section className="lab-stats" aria-label="Resumo">
         {tiles.map((t) => (
-          <article key={t.label} className={`lab-stat ${t.tone}`}>
-            <span className="lab-stat-head">
-              <span className="lab-chip" aria-hidden="true">
-                <t.icon size={16} />
-              </span>
-              {t.label}
-            </span>
+          <article key={t.label} className={`lab-stat ${t.warn ? 'is-warn' : ''}`}>
+            <span className="lab-stat-head">{t.label}</span>
             <strong className="lab-stat-value">
               <CountUp value={t.value} />
             </strong>
@@ -186,29 +218,23 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           <header className="lab-panel-head">
             <h2 id="ov-mine">Pra fazer agora</h2>
             <a href="#/tasks" className="lab-link lab-small">
-              {d.mine.total > d.mine.tasks.length ? `ver as ${d.mine.total} tarefas` : 'minhas tarefas'}
+              My Tasks
             </a>
           </header>
-          {d.mine.tasks.length === 0 ? (
-            <p className="lab-hint">Nenhuma tarefa aberta com você como responsável.</p>
-          ) : (
-            <ul className="lab-numbered lab-stagger">
-              {d.mine.tasks.map((t) => (
-                <li key={t.id}>
-                  <a href={`#/p/${t.project.slug}`} className="lab-numbered-row">
-                    <ProjectIcon project={t.project} size={26} />
-                    <span className="lab-line-main">
-                      <span className="lab-clip">{t.title}</span>
-                      <span className="lab-hint lab-clip">
-                        {t.project.name} · {PRIORITY[t.priority].label}
-                      </span>
-                    </span>
-                    <DueDate task={t} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="lab-todo-split">
+            <section aria-labelledby="ov-mine-tasks">
+              <h3 id="ov-mine-tasks" className="lab-subhead">
+                Tarefas com você
+              </h3>
+              <MineList tasks={d.mine.tasks} total={d.mine.total} onChanged={onChanged} />
+            </section>
+            <section aria-labelledby="ov-mine-list">
+              <h3 id="ov-mine-list" className="lab-subhead">
+                Minha lista
+              </h3>
+              <TodoList compact />
+            </section>
+          </div>
         </section>
 
         <section className="lab-panel" aria-labelledby="ov-month">
@@ -229,11 +255,22 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           <Heat heat={d.heat} />
         </section>
 
-        <section className="lab-panel" aria-labelledby="ov-feed">
+        {/* curtos lado a lado (mapa + status) e longos lado a lado (projetos + feed): nenhum painel estica vazio */}
+        <section className="lab-panel" aria-labelledby="ov-status">
           <header className="lab-panel-head">
-            <h2 id="ov-feed">O que aconteceu</h2>
+            <h2 id="ov-status">Por status</h2>
           </header>
-          <Feed feed={d.feed} />
+          <ul className="lab-bars">
+            {Object.entries(STATUS).map(([id, st]) => (
+              <li key={id}>
+                <span>{st.label}</span>
+                <span className="lab-bar" aria-hidden="true">
+                  <i style={{ width: `${(d.projects[id] / total) * 100}%` }} />
+                </span>
+                <span className="mono">{d.projects[id]}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="lab-panel lab-span-2" aria-labelledby="ov-recent">
@@ -243,7 +280,7 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
               todos os projetos
             </a>
           </header>
-          <ul className="lab-pcards lab-stagger">
+          <ul className="lab-pcards">
             {d.recent.map((p) => {
               const pct = p.tasks.total ? Math.round((p.tasks.done / p.tasks.total) * 100) : 0
               return (
@@ -284,21 +321,14 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           </ul>
         </section>
 
-        <section className="lab-panel" aria-labelledby="ov-status">
+        <section className="lab-panel" aria-labelledby="ov-feed">
           <header className="lab-panel-head">
-            <h2 id="ov-status">Por status</h2>
+            <h2 id="ov-feed">O que aconteceu</h2>
+            <a href="#/activity" className="lab-link lab-small">
+              histórico completo
+            </a>
           </header>
-          <ul className="lab-bars">
-            {Object.entries(STATUS).map(([id, st], i) => (
-              <li key={id}>
-                <span>{st.label}</span>
-                <span className="lab-bar" aria-hidden="true">
-                  <i style={{ width: `${(d.projects[id] / total) * 100}%`, animationDelay: `${i * 60}ms` }} />
-                </span>
-                <span className="mono">{d.projects[id]}</span>
-              </li>
-            ))}
-          </ul>
+          <Feed feed={d.feed} />
         </section>
 
         <section className="lab-panel" aria-labelledby="ov-due">
@@ -311,7 +341,7 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           {d.due_tasks.length === 0 ? (
             <p className="lab-hint">Nenhuma tarefa aberta vence nesta semana.</p>
           ) : (
-            <ul className="lab-numbered lab-stagger">
+            <ul className="lab-numbered">
               {d.due_tasks.map((t) => (
                 <li key={t.id}>
                   <a href={`#/p/${t.project.slug}`} className="lab-numbered-row">
@@ -340,7 +370,7 @@ function Body({ d, canManage, onNew }: { d: OverviewData; canManage: boolean; on
           {d.deadlines.length === 0 ? (
             <p className="lab-hint">Nenhum projeto aberto com prazo futuro.</p>
           ) : (
-            <ol className="lab-numbered lab-stagger">
+            <ol className="lab-numbered">
               {d.deadlines.map((p, i) => (
                 <li key={p.id}>
                   <a href={`#/p/${p.slug}`} className="lab-numbered-row">

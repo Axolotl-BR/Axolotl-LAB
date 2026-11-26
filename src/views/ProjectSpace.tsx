@@ -6,9 +6,11 @@ import { TaskBoard } from '../components/TaskBoard'
 import { FileBox } from '../components/FileBox'
 import { Async, PersonChip, PriorityBadge, ProjectIcon, StatusBadge } from '../components/ui'
 import { api, fmtDate, useApi, type Project } from '../lib/api'
+import { Timeline } from './Activity'
 
 export function ProjectSpace({
   slug,
+  task,
   meId,
   canManage,
   version,
@@ -16,19 +18,22 @@ export function ProjectSpace({
   onChanged,
 }: {
   slug: string
+  task?: number
   meId: number
   canManage: boolean
   version: number
   onEdit: (p: Project) => void
   onChanged: () => void
 }) {
-  const { data: p, error, loading, reload } = useApi<Project>(`/api/projects/${slug}?v=${version}`)
+  const path = `/api/projects/${encodeURIComponent(slug)}`
+  const { data: p, error, loading, reload } = useApi<Project>(`${path}?v=${version}`)
   const toast = useToast()
   const [confirming, setConfirming] = useState(false)
+  const [tick, setTick] = useState(0) // gravou algo: a linha do tempo do projeto recarrega
 
   async function setStatus(status: string) {
     try {
-      await api(`/api/projects/${slug}`, { method: 'PATCH', body: { status } })
+      await api(path, { method: 'PATCH', body: { status } })
       toast.show({ title: status === 'ARCHIVED' ? 'Projeto arquivado' : 'Projeto restaurado', tone: 'success' })
       setConfirming(false)
       onChanged()
@@ -45,7 +50,7 @@ export function ProjectSpace({
           <header className="lab-space-head">
             <ProjectIcon project={p} size={56} />
             <div className="lab-space-title">
-              <span className="mono lab-label">
+              <span className="lab-label">
                 Axolotl BR / {CATEGORY[p.category] ?? p.category}
               </span>
               <h1>{p.name}</h1>
@@ -77,19 +82,19 @@ export function ProjectSpace({
 
           <dl className="lab-facts">
             <div>
-              <dt className="mono lab-label">Responsável</dt>
+              <dt className="lab-label">Responsável</dt>
               <dd>
                 <PersonChip person={p.owner} />
               </dd>
             </div>
             <div>
-              <dt className="mono lab-label">Colaboradores</dt>
+              <dt className="lab-label">Colaboradores</dt>
               <dd className="lab-people">
                 {p.members.length ? p.members.map((m) => <PersonChip key={m.id} person={m} />) : <span className="lab-hint">—</span>}
               </dd>
             </div>
             <div>
-              <dt className="mono lab-label">Repositório</dt>
+              <dt className="lab-label">Repositório</dt>
               <dd>
                 {p.repo_url ? (
                   <a href={p.repo_url} target="_blank" rel="noopener noreferrer" className="lab-link">
@@ -101,15 +106,15 @@ export function ProjectSpace({
               </dd>
             </div>
             <div>
-              <dt className="mono lab-label">Prazo</dt>
+              <dt className="lab-label">Prazo</dt>
               <dd className="mono">{fmtDate(p.due_date)}</dd>
             </div>
             <div>
-              <dt className="mono lab-label">Criado em</dt>
+              <dt className="lab-label">Criado em</dt>
               <dd className="mono">{fmtDate(p.created_at)}</dd>
             </div>
             <div>
-              <dt className="mono lab-label">Atualizado em</dt>
+              <dt className="lab-label">Atualizado em</dt>
               <dd className="mono">{fmtDate(p.updated_at)}</dd>
             </div>
           </dl>
@@ -120,6 +125,8 @@ export function ProjectSpace({
             canManage={canManage}
             archived={p.status === 'ARCHIVED'}
             canCreate={p.status !== 'ARCHIVED' && (canManage || p.owner?.id === meId || p.members.some((m) => m.id === meId))}
+            openTask={task}
+            onChanged={() => setTick((t) => t + 1)}
           />
 
           <section className="lab-section" aria-labelledby="pfiles-title">
@@ -127,6 +134,13 @@ export function ProjectSpace({
               Files
             </h2>
             <FileBox project={p.slug} meId={meId} canManage={canManage} />
+          </section>
+
+          <section className="lab-section" aria-labelledby="pact-title">
+            <h2 id="pact-title" className="lab-h2">
+              Atividade
+            </h2>
+            <Timeline key={`${version}-${tick}`} project={p.slug} size={15} />
           </section>
         </>
       )}

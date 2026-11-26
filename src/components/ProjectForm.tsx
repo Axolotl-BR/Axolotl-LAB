@@ -85,7 +85,7 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
         </div>
 
         <fieldset className="lab-pick">
-          <legend className="lab-label mono">Ícone e cor</legend>
+          <legend className="lab-label">Ícone e cor</legend>
           <div className="lab-swatches" role="radiogroup" aria-label="Ícone">
             {Object.keys(ICONS).map((id) => (
               <button
@@ -125,7 +125,7 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
         />
         {people.length > 0 && (
           <fieldset className="lab-pick">
-            <legend className="lab-label mono">Colaboradores</legend>
+            <legend className="lab-label">Colaboradores</legend>
             <div className="lab-checks">
               {people.map((p) => (
                 <Checkbox key={p.id} label={p.name} checked={f.member_ids.includes(p.id)} onChange={(on) => toggleMember(p.id, on)} />

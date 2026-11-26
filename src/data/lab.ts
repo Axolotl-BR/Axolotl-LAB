@@ -78,7 +78,8 @@ export const ICONS: Record<string, LucideIcon> = {
   flask: FlaskConical,
   package: Package,
 }
-export const COLORS = ['#8F00FF', '#B78AFF', '#3B82F6', '#22C55E', '#FBE22A', '#F97316', '#EF4444', '#EC4899']
+export const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', MANAGER: 'Manager', MEMBER: 'Member' }
+export const COLORS =['#8F00FF', '#B78AFF', '#3B82F6', '#22C55E', '#FBE22A', '#F97316', '#EF4444', '#EC4899']
 
 export type ViewId =
   | 'overview'
@@ -108,7 +109,7 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; ico
       { id: 'files', label: 'Files', icon: Paperclip },
       { id: 'reports', label: 'Reports', icon: BarChart3 },
       { id: 'ideas', label: 'Ideas & Improvements', icon: Lightbulb, phase: '0.7.0' },
-      { id: 'activity', label: 'Activity', icon: Activity, phase: '0.8.0' },
+      { id: 'activity', label: 'Activity', icon: Activity },
     ],
   },
   {
@@ -125,7 +126,6 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; ico
 
 export const soon: Record<string, string> = {
   ideas: 'Sugestões e melhorias da equipe, com comentários e conversão em tarefa.',
-  activity: 'Histórico do que mudou no Lab, gerado pelo servidor.',
   docs: 'Documentos, notas técnicas e especificações por projeto.',
 }
 

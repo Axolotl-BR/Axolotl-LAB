@@ -21,7 +21,7 @@ export function TaskForm({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const toast = useToast()
-  const project = useApi<Project>(`/api/projects/${slug}`).data
+  const project = useApi<Project>(`/api/projects/${encodeURIComponent(slug)}`).data
   // o servidor só aceita como responsável quem participa do projeto
   const people = project ? [...(project.owner ? [project.owner] : []), ...project.members.filter((m) => m.id !== project.owner?.id)] : []
   const [f, setF] = useState({
@@ -68,7 +68,7 @@ export function TaskForm({
       () =>
         task
           ? api(`/api/tasks/${task.id}`, { method: 'PATCH', body })
-          : api(`/api/projects/${slug}/tasks`, { method: 'POST', body }),
+          : api(`/api/projects/${encodeURIComponent(slug)}/tasks`, { method: 'POST', body }),
       task ? 'Tarefa atualizada' : 'Tarefa criada',
     )
   }

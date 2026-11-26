@@ -29,11 +29,13 @@ def test_calendario_junta_tarefas_e_projetos_do_mes(projeto, manager):
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "dez", "due_date": "2026-12-05"})
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "jan", "due_date": "2027-01-02"})
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "sem prazo"})
-    items = manager.get("/api/calendar?month=2026-12").json()
-    assert [(i["kind"], i["title"], i["date"]) for i in items] == [("task", "dez", "2026-12-05"), ("project", "ALT Bot", "2026-12-20")]
-    assert [i["title"] for i in manager.get("/api/calendar?month=2027-01").json()] == ["jan"]
+    def prazos(month):  # feriados têm teste próprio (test_alpha4.py)
+        return [(i["kind"], i["title"], i["date"]) for i in manager.get(f"/api/calendar?month={month}").json() if i["kind"] != "holiday"]
+
+    assert prazos("2026-12") == [("task", "dez", "2026-12-05"), ("project", "ALT Bot", "2026-12-20")]
+    assert prazos("2027-01") == [("task", "jan", "2027-01-02")]
     manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
-    assert manager.get("/api/calendar?month=2026-12").json() == []
+    assert prazos("2026-12") == []
 
 
 @pytest.mark.parametrize("bad", ["2026", "2026-13", "abc", "2026-00"])

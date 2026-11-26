@@ -1,24 +1,30 @@
-import { fmtMonth, monthKey, useApi } from '../lib/api'
-
-type Item = { date: string; status: string }
+import { fmtMonth, monthKey, useApi, type CalendarItem } from '../lib/api'
 
 const WEEK = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']
 
-// Mês atual com o dia em destaque, progresso por semana e um ponto nos dias com prazo.
+// Mês atual com o dia em destaque, progresso por semana, ponto nos dias com prazo ou data da equipe
+// e feriado nacional em vermelho, como na folhinha.
 export function MonthCard() {
   const now = new Date()
   const month = monthKey(now)
-  const { data } = useApi<Item[]>(`/api/calendar?month=${month}`)
+  const { data } = useApi<CalendarItem[]>(`/api/calendar?month=${month}`)
   const [y, m] = month.split('-').map(Number)
   const today = now.getDate()
   const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7 // segunda = 0
   const days = new Date(y, m, 0).getDate()
   const weeks = Math.ceil((lead + days) / 7)
   const open = new Map<number, boolean>() // dia -> ainda tem algo aberto
+  const marks = new Map<number, string[]>() // dia -> nomes (feriados e datas da equipe), para o leitor de tela
+  const red = new Set<number>()
   for (const it of data ?? []) {
     const d = Number(it.date.slice(8, 10))
-    open.set(d, (open.get(d) ?? false) || (it.status !== 'DONE' && it.status !== 'COMPLETED'))
+    if (it.kind === 'holiday' || it.kind === 'event') {
+      marks.set(d, [...(marks.get(d) ?? []), it.title])
+      if (it.kind === 'holiday' && it.national) red.add(d)
+      if (it.kind === 'event') open.set(d, true)
+    } else open.set(d, (open.get(d) ?? false) || (it.status !== 'DONE' && it.status !== 'COMPLETED'))
   }
+  const next = (data ?? []).find((it) => (it.kind === 'holiday' || it.kind === 'event') && Number(it.date.slice(8, 10)) >= today)
   return (
     <div className="lab-mcard">
       <div className="lab-mcard-head">
@@ -32,7 +38,7 @@ export function MonthCard() {
           </i>
         ))}
       </div>
-      <div className="lab-mcard-grid" role="grid" aria-label={`Prazos de ${fmtMonth(month)}`}>
+      <div className="lab-mcard-grid" role="grid" aria-label={`Prazos e datas de ${fmtMonth(month)}`}>
         {WEEK.map((w, i) => (
           <span key={i} className="lab-mcard-wd mono" aria-hidden="true">
             {w}
@@ -43,19 +49,25 @@ export function MonthCard() {
         ))}
         {Array.from({ length: days }, (_, i) => {
           const d = i + 1
-          const has = open.has(d)
+          const names = marks.get(d)
+          const cls = [
+            'lab-mcard-d mono',
+            d === today ? 'is-today' : '',
+            red.has(d) ? 'is-holiday' : '',
+            open.has(d) ? (open.get(d) ? 'has-open' : 'has-done') : '',
+          ].join(' ')
           return (
-            <span
-              key={d}
-              role="gridcell"
-              className={`lab-mcard-d mono ${d === today ? 'is-today' : ''} ${has ? (open.get(d) ? 'has-open' : 'has-done') : ''}`}
-              aria-label={has ? `${d}, com prazo` : String(d)}
-            >
+            <span key={d} role="gridcell" className={cls} title={names?.join(', ')} aria-label={names ? `${d}: ${names.join(', ')}` : open.has(d) ? `${d}, com prazo` : String(d)}>
               {d}
             </span>
           )
         })}
       </div>
+      {next ? (
+        <p className="lab-hint lab-small">
+          {Number(next.date.slice(8, 10)) === today ? 'Hoje' : `Dia ${Number(next.date.slice(8, 10))}`}: {next.title}
+        </p>
+      ) : null}
     </div>
   )
 }

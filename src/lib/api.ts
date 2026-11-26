@@ -56,6 +56,25 @@ export type Overview = {
     count: number
   }[]
 }
+export type ProjectBrief = Pick<Project, 'slug' | 'name' | 'icon' | 'color'>
+export type Activity = {
+  id: number
+  at: string
+  action: string
+  actor: Person | null
+  project: ProjectBrief | null
+  subject: string
+  detail: Record<string, unknown>
+  ip: string | null
+}
+export type Todo = { id: number; title: string; done: boolean; done_at: string | null; created_at: string }
+export type CalendarItem =
+  | { kind: 'task' | 'project'; id: number; date: string; title: string; status: string; priority: string; project: ProjectBrief }
+  | { kind: 'event'; id: number; date: string; title: string; created_by: Person | null }
+  | { kind: 'holiday'; id: number; date: string; title: string; national: boolean }
+
+// slug do projeto é sempre [a-z0-9-] (o servidor gera); qualquer outra coisa vinda da URL é recusada antes de virar caminho de API
+export const SLUG = /^[a-z0-9-]{1,60}$/
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -105,6 +124,16 @@ export function useApi<T>(path: string): Remote<T> {
   }, [path, tick])
   const reload = useCallback(() => setTick((t) => t + 1), [])
   return { ...state, reload }
+}
+
+const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
+export function ago(iso: string) {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return rtf.format(-min, 'minute')
+  if (min < 60 * 24) return rtf.format(-Math.round(min / 60), 'hour')
+  if (min < 60 * 24 * 30) return rtf.format(-Math.round(min / 1440), 'day')
+  return fmtDate(iso)
 }
 
 export const fmtDate = (iso: string | null) =>

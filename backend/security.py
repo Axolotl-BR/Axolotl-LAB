@@ -1,28 +1,41 @@
-"""Headers de segurança, checagem de Origin e rate limit."""
+"""Headers de segurança, checagem de Origin, limites de requisição e o modelo base dos corpos de API."""
 import time
 from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict
+
+
+class StrictModel(BaseModel):
+    """Base de todo corpo de requisição: campo desconhecido é recusado (422), nunca ignorado em silêncio.
+
+    Fecha "mass assignment" (mandar role, id ou project_id a mais) e pedido montado para outra rota.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
 
 # o front não usa script inline nem fonte externa; avatar vem do CDN do Discord
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: https://cdn.discordapp.com; connect-src 'self'; "
-    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 HEADERS = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "same-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "X-Permitted-Cross-Domain-Policies": "none",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
 MAX_JSON = 1024 * 1024  # corpo de API comum; só o upload (PUT /api/files) passa disso
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+API_LIMIT, API_WRITE_LIMIT = 600, 120  # por IP e minuto: a equipe nem chega perto; um script em loop para aqui
 
 
 def client_ip(request: Request) -> str:
@@ -42,6 +55,9 @@ class RateLimiter:
 
     def allow(self, key: str, limit: int, window: float) -> bool:
         t = time.monotonic()
+        if len(self.hits) > 10_000:  # muitas chaves (IPs variados): esquece quem não aparece há 1 h
+            for k in [k for k, q in self.hits.items() if not q or q[-1] < t - 3600]:
+                del self.hits[k]
         q = self.hits[key]
         while q and q[0] <= t - window:
             q.popleft()
@@ -70,10 +86,19 @@ def install(app, public_url: str, *, auth_limit: int = 30) -> None:
         # navegador moderno diz de onde veio: requisição que muda estado e vem de outro site é recusada mesmo sem Origin
         if request.method in UNSAFE and request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
             return JSONResponse({"detail": "origem não permitida"}, status_code=403)
-        # shortcut: só olha Content-Length (chunked escapa); upgrade com limite no proxy se virar problema
+        upload = request.method == "PUT" and request.url.path == "/api/files"
         size = int(request.headers.get("content-length") or 0) if request.headers.get("content-length", "").isdigit() else 0
-        if size > MAX_JSON and not (request.method == "PUT" and request.url.path == "/api/files"):
+        if size > MAX_JSON and not upload:
             return JSONResponse({"detail": "corpo grande demais"}, status_code=413)
+        # corpo sem tamanho (chunked) escaparia do limite acima; o front sempre manda Content-Length
+        if request.method in UNSAFE and "transfer-encoding" in request.headers and not upload:
+            return JSONResponse({"detail": "envie o tamanho do corpo (Content-Length)"}, status_code=411)
+        if request.url.path.startswith("/api/"):
+            ip = client_ip(request)
+            if not limiter.allow(f"api:{ip}", API_LIMIT, 60) or (
+                request.method in UNSAFE and not limiter.allow(f"api-write:{ip}", API_WRITE_LIMIT, 60)
+            ):
+                return JSONResponse({"detail": "muitas requisições seguidas, aguarde um minuto"}, status_code=429)
         response = await call_next(request)
         if request.url.path.startswith(("/api/", "/auth/")):
             response.headers["Cache-Control"] = "no-store"  # resposta de API tem dado da equipe: nada de cache em proxy/navegador

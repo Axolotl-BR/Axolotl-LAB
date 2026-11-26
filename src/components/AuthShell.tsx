@@ -9,14 +9,12 @@ export function AuthShell({ step, children }: { step: 1 | 2 | 3; children: React
   return (
     <main className="auth">
       <aside className="auth-panel" aria-label="Axolotl Lab">
+        <span className="auth-brand">
+          LAB <span className="auth-brand-sub">Axolotl BR</span>
+        </span>
         <div className="auth-panel-body">
-          <span className="auth-brand">
-            <img src="/space.png" alt="" width={28} height={28} />
-            <span>
-              LAB <span className="auth-brand-sub">Axolotl BR</span>
-            </span>
-          </span>
-          <h2 className="auth-hero">Onde o Axolotl BR é construído.</h2>
+          <img className="auth-mark" src="/space.png" alt="" width={72} height={72} />
+          <h2 className="auth-hero">Onde o Axolotl BR é construído</h2>
           <p className="auth-lead">Projetos, tarefas, arquivos e finanças da equipe num lugar só. Acesso só por convite.</p>
           <ol className="auth-steps">
             {STEPS.map((s, i) => (

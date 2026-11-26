@@ -104,7 +104,8 @@ def test_patch_parcial_e_limpar_campos(manager):
     manager.post("/api/projects", json={"name": "Prism", "repo_url": "https://github.com/Axolotl-BR/prism", "tech": ["React"]})
     r = manager.patch("/api/projects/prism", json={"status": "ACTIVE", "repo_url": None}).json()
     assert r["status"] == "ACTIVE" and r["repo_url"] is None and r["tech"] == ["React"] and r["name"] == "Prism"
-    assert manager.patch("/api/projects/prism", json={"slug": "outro"}).json()["slug"] == "prism"  # slug é imutável
+    assert manager.patch("/api/projects/prism", json={"slug": "outro"}).status_code == 422  # slug é imutável: campo recusado
+    assert manager.get("/api/projects/prism").json()["slug"] == "prism"
 
 
 def test_owner_e_membros(manager, member):

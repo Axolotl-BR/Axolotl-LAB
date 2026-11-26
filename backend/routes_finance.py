@@ -3,18 +3,20 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import Field, StringConstraints
 from sqlalchemy import func, select
 
+from activity import log
 from deps import aware, get_db, require_manager
 from models import ENTRY_KINDS, FinanceEntry, User
 from routes_calendar import month_range
 from routes_projects import get_project, person
+from security import StrictModel
 
 router = APIRouter(prefix="/api/finance", dependencies=[Depends(require_manager)])
 
 
-class EntryIn(BaseModel):
+class EntryIn(StrictModel):
     kind: Literal[ENTRY_KINDS]  # type: ignore[valid-type]
     amount_cents: int = Field(gt=0, le=10_000_000_000)  # até R$ 100 milhões
     description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -69,15 +71,17 @@ def create_entry(body: EntryIn, user: User = Depends(require_manager), dbs=Depen
     data = body.model_dump(exclude={"project"})
     e = FinanceEntry(**data, created_by_id=user.id, project=get_project(dbs, body.project) if body.project else None)
     dbs.add(e)
+    log(dbs, user, "finance.created", subject=e.description, detail={"kind": e.kind, "amount_cents": e.amount_cents})
     dbs.commit()
     return entry_out(e)
 
 
 @router.delete("/{entry_id}", status_code=204)
-def delete_entry(entry_id: int, dbs=Depends(get_db)):
+def delete_entry(entry_id: int, user: User = Depends(require_manager), dbs=Depends(get_db)):
     e = dbs.get(FinanceEntry, entry_id)
     if not e:
         raise HTTPException(status_code=404, detail="lançamento não encontrado")
+    log(dbs, user, "finance.deleted", subject=e.description, detail={"kind": e.kind, "amount_cents": e.amount_cents})
     dbs.delete(e)
     dbs.commit()
     return Response(status_code=204)

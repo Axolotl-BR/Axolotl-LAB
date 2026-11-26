@@ -8,11 +8,13 @@ from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import Field, StringConstraints, field_validator
 from sqlalchemy import case, func, select
 
+from activity import log
 from deps import aware, current_user, get_db, require_manager
 from models import CATEGORIES, PRIORITIES, STATUSES, Project, StoredFile, Task, User
+from security import StrictModel
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -24,7 +26,7 @@ REPO = re.compile(r"^https://github\.com/[\w.-]+/[\w.-]+/?$")
 OPEN = ("PLANNING", "ACTIVE", "ON_HOLD")  # ainda andando (prazo conta)
 
 
-class ProjectIn(BaseModel):
+class ProjectIn(StrictModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     icon: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,30}$")] = "folder"
@@ -92,6 +94,29 @@ def members(dbs=Depends(get_db)):
     return [person(u) | {"role": u.role} for u in dbs.scalars(select(User).order_by(User.name))]
 
 
+@router.get("/search")
+def search(q: str = "", dbs=Depends(get_db)):
+    """Menu de comandos (Ctrl K): projetos, tarefas e pessoas cujo nome contém o texto (LIKE com escape)."""
+    q = q.strip()[:80]
+    if len(q) < 2:
+        return {"projects": [], "tasks": [], "people": []}
+    projects = dbs.scalars(
+        select(Project).where(Project.name.icontains(q, autoescape=True)).order_by(Project.status == "ARCHIVED", Project.name).limit(6)
+    )
+    tasks = dbs.scalars(
+        select(Task).join(Project)
+        .where(Task.title.icontains(q, autoescape=True), Project.status != "ARCHIVED")
+        .order_by(Task.status == "DONE", Task.updated_at.desc()).limit(8)
+    )
+    people = dbs.scalars(select(User).where(User.active, User.name.icontains(q, autoescape=True)).order_by(User.name).limit(5))
+    brief = lambda p: {"slug": p.slug, "name": p.name, "icon": p.icon, "color": p.color}  # noqa: E731
+    return {
+        "projects": [brief(p) | {"status": p.status} for p in projects],
+        "tasks": [{"id": t.id, "title": t.title, "status": t.status, "project": brief(t.project)} for t in tasks],
+        "people": [person(u) | {"role": u.role} for u in people],
+    }
+
+
 @router.get("/projects")
 def list_projects(q: str = "", status: str = "", category: str = "", dbs=Depends(get_db)):
     stmt = select(Project).order_by(Project.updated_at.desc())
@@ -107,8 +132,8 @@ def list_projects(q: str = "", status: str = "", category: str = "", dbs=Depends
     return [out(p) for p in dbs.scalars(stmt)]
 
 
-@router.post("/projects", status_code=201, dependencies=[Depends(require_manager)])
-def create_project(body: ProjectIn, dbs=Depends(get_db)):
+@router.post("/projects", status_code=201)
+def create_project(body: ProjectIn, user: User = Depends(require_manager), dbs=Depends(get_db)):
     base = slugify(body.name)
     slug, n = base, 1
     while dbs.scalar(select(Project.id).where(Project.slug == slug)):
@@ -120,6 +145,7 @@ def create_project(body: ProjectIn, dbs=Depends(get_db)):
     if body.owner_id is not None:
         users_by_ids(dbs, [body.owner_id])
     dbs.add(p)
+    log(dbs, user, "project.created", project=p, subject=p.name)
     dbs.commit()
     return out(p)
 
@@ -129,8 +155,8 @@ def read_project(slug: str, dbs=Depends(get_db)):
     return out(get_project(dbs, slug))
 
 
-@router.patch("/projects/{slug}", dependencies=[Depends(require_manager)])
-def update_project(slug: str, body: ProjectPatch, dbs=Depends(get_db)):
+@router.patch("/projects/{slug}")
+def update_project(slug: str, body: ProjectPatch, user: User = Depends(require_manager), dbs=Depends(get_db)):
     p = get_project(dbs, slug)
     data = body.model_dump(exclude_unset=True)
     if data.get("name") is None:
@@ -138,12 +164,22 @@ def update_project(slug: str, body: ProjectPatch, dbs=Depends(get_db)):
     for key in ("description", "icon", "color", "category", "status", "priority", "tech"):
         if key in data and data[key] is None:
             data.pop(key)
+    changed = [k for k, v in data.items() if k != "member_ids" and getattr(p, k) != v]
     if "member_ids" in data:
-        p.members = users_by_ids(dbs, data.pop("member_ids") or [])
+        members = users_by_ids(dbs, data.pop("member_ids") or [])
+        if {m.id for m in members} != {m.id for m in p.members}:
+            changed.append("member_ids")
+        p.members = members
     if data.get("owner_id") is not None:
         users_by_ids(dbs, [data["owner_id"]])
+    was = p.status
     for k, v in data.items():
         setattr(p, k, v)
+    if "ARCHIVED" in (was, p.status) and was != p.status:
+        log(dbs, user, "project.archived" if p.status == "ARCHIVED" else "project.restored", project=p, subject=p.name)
+    elif changed:
+        status = {"status": [was, p.status]} if "status" in changed else {}
+        log(dbs, user, "project.updated", project=p, subject=p.name, detail={"fields": changed, **status})
     dbs.commit()
     return out(p)
 

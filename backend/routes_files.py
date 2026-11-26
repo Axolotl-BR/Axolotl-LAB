@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
+from activity import log
 from deps import aware, current_user, get_db
 from models import StoredFile, User
 from routes_projects import get_project, person
@@ -90,6 +91,7 @@ async def upload(request: Request, name: str, project: str = "", user: User = De
     f = StoredFile(name=name, stored_name=stored, size=size, mime=mime if MIME.match(mime) else "application/octet-stream",
                    project=proj, uploaded_by_id=user.id)
     dbs.add(f)
+    log(dbs, user, "file.uploaded", project=proj, subject=name)
     dbs.commit()
     return file_out(f)
 
@@ -119,7 +121,8 @@ def delete_file(file_id: int, request: Request, user: User = Depends(current_use
     f = get_file(dbs, file_id)
     if user.role not in ("ADMIN", "MANAGER") and f.uploaded_by_id != user.id:
         raise HTTPException(status_code=403, detail="só quem enviou ou um gestor apaga")
-    (folder(request) / f.stored_name).unlink(missing_ok=True)
+    log(dbs, user, "file.deleted", project=f.project, subject=f.name)
     dbs.delete(f)
     dbs.commit()
+    (folder(request) / f.stored_name).unlink(missing_ok=True)  # depois do commit: falha no banco não deixa registro sem arquivo
     return Response(status_code=204)

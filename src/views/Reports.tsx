@@ -26,11 +26,11 @@ export function Reports() {
 function Bars({ rows, total }: { rows: { label: string; value: number }[]; total: number }) {
   return (
     <ul className="lab-bars">
-      {rows.map((r, i) => (
+      {rows.map((r) => (
         <li key={r.label}>
           <span>{r.label}</span>
           <span className="lab-bar" aria-hidden="true">
-            <i style={{ width: `${total ? (r.value / total) * 100 : 0}%`, animationDelay: `${i * 60}ms` }} />
+            <i style={{ width: `${total ? (r.value / total) * 100 : 0}%` }} />
           </span>
           <span className="mono">{r.value}</span>
         </li>
@@ -54,10 +54,10 @@ function Body({ d }: { d: ReportData }) {
 
   return (
     <div className="lab-stack">
-      <section className="lab-tiles lab-stagger" aria-label="Indicadores">
+      <section className="lab-tiles" aria-label="Indicadores">
         {tiles.map((t) => (
           <article key={t.label} className={`lab-card ${t.warn ? 'is-warn' : ''}`}>
-            <span className="mono lab-label">{t.label}</span>
+            <span className="lab-label">{t.label}</span>
             <strong className="lab-value">
               <CountUp value={t.value} />
             </strong>
@@ -73,13 +73,13 @@ function Body({ d }: { d: ReportData }) {
           <p className="lab-hint">Ainda não há tarefas. O gráfico aparece quando os projetos ganharem tarefas.</p>
         ) : (
           <div className="lab-chart" role="list">
-            {d.weeks.map((w, i) => {
+            {d.weeks.map((w) => {
               const day = new Date(`${w.week}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
               return (
                 <span key={w.week} role="listitem" className="lab-chart-col" aria-label={`Semana de ${day}: ${w.created} criadas, ${w.completed} concluídas`}>
                   <span className="lab-chart-bars" aria-hidden="true">
-                    <i className="is-new" style={{ height: `${(w.created / maxWeek) * 100}%`, animationDelay: `${i * 40}ms` }} />
-                    <i className="is-in" style={{ height: `${(w.completed / maxWeek) * 100}%`, animationDelay: `${i * 40 + 20}ms` }} />
+                    <i className="is-new" style={{ height: `${(w.created / maxWeek) * 100}%` }} />
+                    <i className="is-in" style={{ height: `${(w.completed / maxWeek) * 100}%` }} />
                   </span>
                   <span className="mono lab-hint" aria-hidden="true">
                     {day}
@@ -117,8 +117,8 @@ function Body({ d }: { d: ReportData }) {
           {d.projects.length === 0 ? (
             <p className="lab-hint">Nenhum projeto com tarefas ainda.</p>
           ) : (
-            <ul className="lab-progress lab-stagger">
-              {d.projects.map((p, i) => {
+            <ul className="lab-progress">
+              {d.projects.map((p) => {
                 const pct = Math.round((p.done / p.total) * 100)
                 return (
                   <li key={p.slug}>
@@ -127,7 +127,7 @@ function Body({ d }: { d: ReportData }) {
                       <span className="lab-line-main">
                         {p.name}
                         <span className="lab-bar" aria-hidden="true">
-                          <i style={{ width: `${pct}%`, background: p.color, animationDelay: `${i * 60}ms` }} />
+                          <i style={{ width: `${pct}%`, background: p.color }} />
                         </span>
                       </span>
                       <span className="mono lab-hint">

@@ -8,12 +8,14 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, StringConstraints
+from pydantic import StringConstraints
 from sqlalchemy import select
 
+from activity import log
 from deps import aware, current_user, get_db, require_manager
 from models import PRIORITIES, TASK_STATUSES, Project, Task, User, now
 from routes_projects import get_project, person
+from security import StrictModel
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -23,7 +25,7 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 RANK = {p: i for i, p in enumerate(reversed(PRIORITIES))}  # URGENT primeiro
 
 
-class TaskIn(BaseModel):
+class TaskIn(StrictModel):
     title: Title
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)] = ""
     status: TaskStatus = "TODO"
@@ -104,6 +106,7 @@ def create_task(slug: str, body: TaskIn, user: User = Depends(current_user), dbs
     t = Task(project=p, created_by_id=user.id, status="TODO", **{k: v for k, v in data.items() if k != "status"})
     set_status(t, body.status)
     dbs.add(t)
+    log(dbs, user, "task.created", project=p, subject=t.title)
     dbs.commit()
     return task_out(t)
 
@@ -120,18 +123,28 @@ def update_task(task_id: int, body: TaskPatch, user: User = Depends(current_user
             data.pop(key)
     if "assignee_id" in data:
         check_assignee(t.project, data["assignee_id"])
+    changed = [k for k, v in data.items() if getattr(t, k) != v]
+    was = t.status
     if "status" in data:
         set_status(t, data.pop("status"))
     for k, v in data.items():
         setattr(t, k, v)
+    dbs.flush()  # carrega o novo responsável para o histórico
+    if "status" in changed:
+        log(dbs, user, "task.status", project=t.project, subject=t.title, detail={"from": was, "to": t.status})
+    if "assignee_id" in changed:
+        log(dbs, user, "task.assigned", project=t.project, subject=t.title, detail={"to": t.assignee.name if t.assignee else None})
+    if rest := [k for k in changed if k not in ("status", "assignee_id")]:
+        log(dbs, user, "task.updated", project=t.project, subject=t.title, detail={"fields": rest})
     dbs.commit()
     return task_out(t)
 
 
-@router.delete("/tasks/{task_id}", status_code=204, dependencies=[Depends(require_manager)])
-def delete_task(task_id: int, dbs=Depends(get_db)):
+@router.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int, user: User = Depends(require_manager), dbs=Depends(get_db)):
     t = get_task(dbs, task_id)
     check_open(t.project)
+    log(dbs, user, "task.deleted", project=t.project, subject=t.title)
     dbs.delete(t)
     dbs.commit()
     return Response(status_code=204)

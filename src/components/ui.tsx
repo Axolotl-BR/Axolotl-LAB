@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar, Badge, Button } from 'prism'
 import { ICONS, PRIORITY, STATUS } from '../data/lab'
 import type { Person, Project } from '../lib/api'
@@ -26,13 +26,10 @@ export const PersonChip = ({ person }: { person: Person | null }) =>
 
 export function ProjectIcon({ project, size = 36 }: { project: Pick<Project, 'icon' | 'color'>; size?: number }) {
   const Icon = ICONS[project.icon] ?? ICONS.folder
+  // a cor do projeto fica só no traço do ícone; o quadro é neutro (cor no conteúdo, não na moldura)
   return (
-    <span
-      className="lab-picon"
-      style={{ width: size, height: size, color: project.color, borderColor: `${project.color}66`, background: `${project.color}1f` }}
-      aria-hidden="true"
-    >
-      <Icon size={size * 0.5} />
+    <span className="lab-picon" style={{ width: size, height: size, color: project.color }} aria-hidden="true">
+      <Icon size={Math.round(size * 0.5)} strokeWidth={1.75} />
     </span>
   )
 }
@@ -51,7 +48,7 @@ export function Async({
   if (error)
     return (
       <section className="lab-card lab-empty" role="alert">
-        <span className="mono lab-label">erro</span>
+        <span className="lab-label">Erro</span>
         <p>{error}</p>
         <div>
           <Button label="Tentar de novo" variant="outline" size="sm" onClick={onRetry} />
@@ -62,17 +59,20 @@ export function Async({
   return <>{children}</>
 }
 
-// Número que sobe de 0 até o valor (600 ms). Com movimento reduzido, mostra o valor direto.
+// Número que muda anda do valor antigo até o novo (400 ms): explica a mudança. Ao carregar, aparece pronto.
 export function CountUp({ value, format = String }: { value: number; format?: (n: number) => string }) {
   const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [shown, setShown] = useState(reduced ? value : 0)
+  const [shown, setShown] = useState(value)
+  const from = useRef(value)
   useEffect(() => {
-    if (reduced) return setShown(value)
+    const start = from.current
+    from.current = value
+    if (reduced || start === value) return setShown(value)
     let raf = 0
-    const start = performance.now()
+    const t0 = performance.now()
     const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / 600)
-      setShown(Math.round(value * (1 - (1 - k) ** 3)))
+      const k = Math.min(1, (t - t0) / 400)
+      setShown(Math.round(start + (value - start) * (1 - (1 - k) ** 3)))
       if (k < 1) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)

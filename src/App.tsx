@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Badge } from 'prism'
-import { LogOut } from 'lucide-react'
+import { LogOut, Search } from 'lucide-react'
 import { navGroups, SNAPSHOT_DATE, type ViewId } from './data/lab'
+import { CommandMenu, isMac } from './components/CommandMenu'
 import { ProjectForm } from './components/ProjectForm'
 import { ProjectIcon } from './components/ui'
 import { avatarUrl, useAuth, type Me } from './lib/auth'
-import { useApi, type Project } from './lib/api'
+import { SLUG, useApi, type Project } from './lib/api'
+import { Activity } from './views/Activity'
 import { Overview } from './views/Overview'
 import { Projects } from './views/Projects'
 import { ProjectSpace } from './views/ProjectSpace'
@@ -25,13 +27,18 @@ const items = navGroups.flatMap((g) => g.items)
 const INVITE = '#/convite/'
 const pills = (['overview', 'projects', 'tasks', 'calendar', 'members'] as const).map((id) => items.find((i) => i.id === id)!)
 
-// rotas por hash: #/overview, #/projects, #/p/<slug>, ...
-type Route = { view: ViewId } | { space: string }
+// rotas por hash: #/overview, #/projects, #/p/<slug>, #/p/<slug>/<id da tarefa>
+// O slug passa pelo SLUG antes de virar caminho de API: "#/p/..%2Fadmin" não chama outra rota (path traversal no cliente).
+type Route = { view: ViewId } | { space: string; task?: number }
 function fromHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, '')
-  if (h.startsWith('p/') && h.length > 2) return { space: decodeURIComponent(h.slice(2)) }
+  const [kind, slug, task] = h.split('/')
+  if (kind === 'p' && SLUG.test(slug ?? '')) return { space: slug, task: /^\d{1,9}$/.test(task ?? '') ? Number(task) : undefined }
   return { view: (items.find((i) => i.id === h)?.id ?? 'overview') as ViewId }
 }
+
+const today = () =>
+  new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase())
 
 export function App() {
   const { auth, logout } = useAuth()
@@ -47,6 +54,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [form, setForm] = useState<{ project: Project | null } | null>(null)
   const [navOpen, setNavOpen] = useState(false) // só importa no celular: a navegação recolhe
   const [version, setVersion] = useState(0) // sobe a cada gravação: recarrega listas e páginas
+  const [searching, setSearching] = useState(false)
   const canManage = me.role === 'ADMIN' || me.role === 'MANAGER'
 
   useEffect(() => {
@@ -54,8 +62,18 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
       setRoute(fromHash())
       setNavOpen(false)
     }
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearching(true)
+      }
+    }
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
 
   const spaces = useApi<Project[]>(`/api/projects?v=${version}`).data ?? []
@@ -74,10 +92,15 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             <strong>LAB</strong>
             <span className="mono">Axolotl BR</span>
           </div>
-          <button type="button" className="lab-menu mono" aria-expanded={navOpen} aria-controls="lab-nav" onClick={() => setNavOpen((o) => !o)}>
-            {navOpen ? 'fechar' : 'menu'}
+          <button type="button" className="lab-menu" aria-expanded={navOpen} aria-controls="lab-nav" onClick={() => setNavOpen((o) => !o)}>
+            {navOpen ? 'Fechar' : 'Menu'}
           </button>
         </div>
+        <button type="button" className="lab-search" onClick={() => setSearching(true)} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
+          <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span>Buscar</span>
+          <kbd className="lab-kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
         <div className="lab-user">
           {avatar ? <img src={avatar} alt="" width={36} height={36} /> : <span className="lab-user-dot" aria-hidden="true">{me.name.slice(0, 1)}</span>}
           <span className="lab-user-name">
@@ -91,7 +114,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         <nav id="lab-nav" aria-label="Seções do Lab">
           {navGroups.map((g) => (
             <div key={g.title} className="lab-group">
-              <span className="mono lab-label lab-group-title">{g.title}</span>
+              <span className="lab-label lab-group-title">{g.title}</span>
               {g.items.filter((n) => canManage || !n.managers).map((n) => (
                 <a
                   key={n.id}
@@ -109,7 +132,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             </div>
           ))}
           <div className="lab-group">
-            <span className="mono lab-label lab-group-title">Project Spaces</span>
+            <span className="lab-label lab-group-title">Project Spaces</span>
             {spaces.length === 0 ? <span className="lab-hint lab-nav-empty">Nenhum projeto ainda</span> : null}
             {spaces.map((p) => (
               <a
@@ -126,18 +149,16 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             ))}
           </div>
         </nav>
-        <p className="mono lab-foot">v0.5.0-alpha.3 · Lab ID</p>
+        <p className="mono lab-foot">v0.5.0-alpha.4</p>
       </aside>
 
-      <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}` : route.view}>
+      <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}/${route.task ?? ''}` : route.view}>
         {!isSpace && (
           <header className="lab-top">
             {route.view === 'overview' ? (
               <div className="lab-hello">
-                <span>Bem-vindo de volta,</span>
-                <h1>
-                  {me.name.split(' ')[0]} <span className="lab-wave" aria-hidden="true">👋</span>
-                </h1>
+                <h1>Overview</h1>
+                <span>{today()}</span>
               </div>
             ) : (
               <h1>{title}</h1>
@@ -154,8 +175,9 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         )}
         {isSpace ? (
           <ProjectSpace
-            key={route.space}
+            key={`${route.space}/${route.task ?? ''}`}
             slug={route.space}
+            task={route.task}
             meId={me.id}
             canManage={canManage}
             version={version}
@@ -169,7 +191,9 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         ) : route.view === 'tasks' ? (
           <MyTasks canManage={canManage} />
         ) : route.view === 'calendar' ? (
-          <Calendar />
+          <Calendar canManage={canManage} />
+        ) : route.view === 'activity' ? (
+          <Activity me={me} />
         ) : route.view === 'files' ? (
           <FileBox meId={me.id} canManage={canManage} />
         ) : route.view === 'reports' ? (
@@ -198,6 +222,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           }}
         />
       )}
+      {searching && <CommandMenu canManage={canManage} onClose={() => setSearching(false)} />}
     </div>
   )
 }

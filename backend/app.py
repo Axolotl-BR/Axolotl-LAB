@@ -23,9 +23,11 @@ from starlette.middleware.sessions import SessionMiddleware
 import db
 import security
 from access import DISCORD, is_team  # noqa: F401  (is_team é reexportado para os testes)
+from activity import log, router as activity_router
 from deps import COOKIE, current_user, find_session, open_session, require_admin, set_session_cookie
 from models import User, now
 from routes_projects import router as projects_router
+from routes_todos import router as todos_router
 from routes_tasks import router as tasks_router
 from routes_labid import auth_router as labid_auth_router, router as labid_router
 from routes_calendar import router as calendar_router
@@ -114,6 +116,8 @@ def create_app() -> FastAPI:
     app.include_router(files_router)
     app.include_router(finance_router)
     app.include_router(reports_router)
+    app.include_router(activity_router)
+    app.include_router(todos_router)
 
     @app.get("/auth/login")
     def login(request: Request):
@@ -146,15 +150,17 @@ def create_app() -> FastAPI:
         if not is_team(settings, user["id"], roles):
             # o ID do Discord é público; o log serve para o admin saber o que pôr em LAB_ALLOWED_IDS
             logging.getLogger("uvicorn.error").warning("login negado: discord_id=%s", user["id"])
+            with Sessions() as dbs:
+                log(dbs, None, "auth.denied", subject=f"discord {user['id']}", ip=security.client_ip(request))
+                dbs.commit()
             return RedirectResponse("/?erro=sem_acesso", status_code=303)
         with Sessions() as dbs:
             u = dbs.query(User).filter_by(discord_id=user["id"]).one_or_none()
             if u is not None and not u.active:
                 return RedirectResponse("/?erro=sem_acesso", status_code=303)
-            if u is None:
-                u = User(discord_id=user["id"], name="", role="MEMBER")
+            if u is None:  # o nome do Discord só batiza a conta nova; depois quem manda é o Settings do Lab
+                u = User(discord_id=user["id"], name=(user.get("global_name") or user["username"])[:100], role="MEMBER")
                 dbs.add(u)
-            u.name = user.get("global_name") or user["username"]
             u.avatar = user.get("avatar")
             u.last_login_at = now()
             u.discord_roles = roles
@@ -163,6 +169,7 @@ def create_app() -> FastAPI:
             if user["id"] in settings.allowed_ids:
                 u.role = "ADMIN"
             token = open_session(dbs, request, u)
+            log(dbs, u, "auth.login", subject=u.name, detail={"method": "discord"}, ip=security.client_ip(request))
             dbs.commit()
         return set_session_cookie(RedirectResponse("/", status_code=303), token, settings)
 
