@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     port: 5174,
     open: true,
-    proxy: { '/auth': 'http://localhost:8000', '/api': 'http://localhost:8000' },
+    proxy: { '/auth': 'http://localhost:8000', '/api': 'http://localhost:8000', '/hooks': 'http://localhost:8000' },
   },
   preview: { open: false },
   build: { chunkSizeWarningLimit: 800 },

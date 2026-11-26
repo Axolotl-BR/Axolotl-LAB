@@ -1,7 +1,6 @@
 // ─────────────────────────────────────────────
-// AXOLOTL LAB — constantes do front (rótulos, cores, ícones) e o único snapshot manual que sobrou.
-// Projetos, membros e números do Overview vêm do backend (banco). Só `services` abaixo é snapshot
-// manual de 2026-11-15 (apps da ShardCloud), e a tela Infrastructure diz isso na tela.
+// AXOLOTL LAB — constantes do front (rótulos, cores, ícones e a navegação).
+// Tudo que é número ou status vem do backend: projetos, tarefas, serviços (monitor), histórico.
 // Nunca inventar número ou status: se não foi verificado, não entra.
 // ─────────────────────────────────────────────
 import {
@@ -29,8 +28,6 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-
-export const SNAPSHOT_DATE = '15/11/2026'
 
 export type Tone = 'success' | 'warning' | 'neutral' | 'brand' | 'danger' | 'info'
 
@@ -100,16 +97,22 @@ export type ViewId =
 // `managers`: só ADMIN e MANAGER veem (o servidor também recusa os outros).
 export const navGroups: { title: string; items: { id: ViewId; label: string; icon: LucideIcon; phase?: string; managers?: boolean }[] }[] = [
   {
+    title: 'Operação',
+    items: [
+      { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
+      { id: 'infra', label: 'Infrastructure', icon: Server },
+      { id: 'activity', label: 'Activity', icon: Activity },
+    ],
+  },
+  {
     title: 'Workspace',
     items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
       { id: 'projects', label: 'All Projects', icon: FolderKanban },
       { id: 'tasks', label: 'My Tasks', icon: ListChecks },
       { id: 'calendar', label: 'Calendar', icon: CalendarDays },
       { id: 'files', label: 'Files', icon: Paperclip },
       { id: 'reports', label: 'Reports', icon: BarChart3 },
       { id: 'ideas', label: 'Ideas & Improvements', icon: Lightbulb, phase: '0.7.0' },
-      { id: 'activity', label: 'Activity', icon: Activity },
     ],
   },
   {
@@ -119,7 +122,6 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; ico
       { id: 'finance', label: 'Finances', icon: Wallet, managers: true },
       { id: 'docs', label: 'Documentation', icon: BookOpen, phase: '0.7.0' },
       { id: 'settings', label: 'Settings', icon: Settings },
-      { id: 'infra', label: 'Infrastructure', icon: Server },
     ],
   },
 ]
@@ -129,9 +131,10 @@ export const soon: Record<string, string> = {
   docs: 'Documentos, notas técnicas e especificações por projeto.',
 }
 
-// Aplicativos da conta ShardCloud na data do snapshot.
-export const services: { name: string; runtime: string; ram: string; state: string; tone: Tone }[] = [
-  { name: 'Axolotl BR (site)', runtime: 'Node 24', ram: '512 MB', state: 'rodando', tone: 'success' },
-  { name: 'ALT (bot)', runtime: 'Python 3.13', ram: '512 MB', state: 'rodando', tone: 'success' },
-  { name: 'API', runtime: 'Python 3.13', ram: '512 MB', state: 'parado', tone: 'neutral' },
-]
+// status do monitor: rótulo e tom (o ponto colorido é a assinatura do Lab: verde no ar, vermelho fora)
+export const MONITOR: Record<string, { label: string; tone: Tone }> = {
+  UP: { label: 'No ar', tone: 'success' },
+  DOWN: { label: 'Fora do ar', tone: 'danger' },
+  UNKNOWN: { label: 'Sem dados ainda', tone: 'neutral' },
+  PAUSED: { label: 'Pausado', tone: 'neutral' },
+}

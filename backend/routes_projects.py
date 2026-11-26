@@ -9,11 +9,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, StringConstraints, field_validator
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 
 from activity import log
 from deps import aware, current_user, get_db, require_manager
-from models import CATEGORIES, PRIORITIES, STATUSES, Project, StoredFile, Task, User
+from models import CATEGORIES, PRIORITIES, STATUSES, Project, Release, Task, User, now
 from security import StrictModel
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
@@ -184,57 +184,43 @@ def update_project(slug: str, body: ProjectPatch, user: User = Depends(require_m
     return out(p)
 
 
-HEAT_WEEKS, HEAT_ROWS = 12, 7
-
-
-def activity_heat(dbs) -> dict:
-    """Mapa de calor do Overview: tarefas criadas + concluídas por projeto e semana (12 semanas, 7 projetos)."""
-    today = date.today()
-    first = today - timedelta(days=today.weekday(), weeks=HEAT_WEEKS - 1)  # segunda-feira da semana mais antiga
-    weeks = [first + timedelta(weeks=i) for i in range(HEAT_WEEKS)]
-    rows: dict[int, dict] = {}
-
-    def bump(p: Project, d) -> None:
-        k = (aware(d).date() - first).days // 7
-        if 0 <= k < HEAT_WEEKS:
-            r = rows.setdefault(p.id, {"slug": p.slug, "name": p.name, "color": p.color, "counts": [0] * HEAT_WEEKS})
-            r["counts"][k] += 1
-
-    tasks = dbs.scalars(select(Task).join(Project).where(Project.status != "ARCHIVED"))
-    for t in tasks:
-        bump(t.project, t.created_at)
-        if t.completed_at:
-            bump(t.project, t.completed_at)
-    top = sorted(rows.values(), key=lambda r: (-sum(r["counts"]), r["name"]))[:HEAT_ROWS]
-    return {"weeks": [w.isoformat() for w in weeks], "rows": top}
+ATTENTION = 6
 
 
 @router.get("/overview")
 def overview(user: User = Depends(current_user), dbs=Depends(get_db)):
-    from routes_tasks import ordered  # import tardio: routes_tasks importa este módulo
+    """Command Center: o estado do ecossistema (serviços, entregas) e do trabalho (o que precisa de atenção, o que é seu)."""
+    from routes_infra import infra_summary  # imports tardios: esses módulos importam este
+    from routes_releases import release_out
+    from routes_tasks import ordered, task_out
+
     today = date.today()
-    mine = ordered(dbs.scalars(
-        select(Task).join(Project).where(Task.assignee_id == user.id, Task.status != "DONE", Project.status != "ARCHIVED")
-    ))
+    open_task = (Project.status != "ARCHIVED", Task.status != "DONE")
+    mine = ordered(dbs.scalars(select(Task).join(Project).where(Task.assignee_id == user.id, *open_task)))
     by_status = dict(dbs.execute(select(Project.status, func.count()).group_by(Project.status)).all())
     live = Project.status.in_(OPEN)
-    overdue = dbs.scalar(select(func.count()).where(live, Project.due_date < today)) or 0
+    late = select(Task).join(Project).where(*open_task, Task.due_date < today)
+    urgent = select(Task).join(Project).where(*open_task, Task.priority == "URGENT", or_(Task.due_date.is_(None), Task.due_date >= today))
+    late_projects = dbs.scalars(select(Project).where(live, Project.due_date < today).order_by(Project.due_date)).all()
     recent = dbs.scalars(
         select(Project).where(Project.status != "ARCHIVED").order_by(Project.updated_at.desc()).limit(4)
     ).all()
-    deadlines = dbs.scalars(
-        select(Project).where(live, Project.due_date >= today).order_by(Project.due_date).limit(5)
-    ).all()
+    releases = dbs.scalars(select(Release).order_by(Release.at.desc(), Release.id.desc()).limit(5)).all()
     return {
-        "heat": activity_heat(dbs),
         "projects": {s: by_status.get(s, 0) for s in STATUSES},
-        "overdue": overdue,
-        "members": dbs.scalar(select(func.count()).select_from(User)) or 0,
+        "overdue": len(late_projects),
+        "infra": infra_summary(dbs),
+        "attention": {
+            "late_tasks": [task_out(t) for t in dbs.scalars(late.order_by(Task.due_date, Task.id).limit(ATTENTION))],
+            "late_total": dbs.scalar(select(func.count()).select_from(late.subquery())) or 0,
+            "urgent": [task_out(t) for t in dbs.scalars(urgent.order_by(Task.due_date, Task.id).limit(4))],
+            "late_projects": [out(p) for p in late_projects[:4]],
+        },
+        "releases": [release_out(r) for r in releases],
+        "shipped_7d": dbs.scalar(select(func.count()).select_from(Release).where(Release.at >= now() - timedelta(days=7))) or 0,
         "recent": [{**out(p), "tasks": task_counts(dbs, p.id), "open": open_titles(dbs, p.id)} for p in recent],
-        "deadlines": [out(p) for p in deadlines],
         "due_tasks": due_tasks(dbs, today),
         "mine": {"total": len(mine), "tasks": mine[:5]},
-        "feed": activity_feed(dbs),
     }
 
 
@@ -252,7 +238,7 @@ def task_counts(dbs, project_id: int) -> dict:
     return {"total": total, "done": done or 0}
 
 
-DUE_DAYS, FEED_SIZE, FEED_RAW = 7, 8, 30
+DUE_DAYS = 7
 
 
 def due_tasks(dbs, today: date) -> list[dict]:
@@ -265,38 +251,3 @@ def due_tasks(dbs, today: date) -> list[dict]:
         .order_by(Task.due_date, Task.id).limit(6)
     )
     return [task_out(t) for t in rows]
-
-
-def activity_feed(dbs) -> list[dict]:
-    """O que aconteceu por último, montado das datas que já existem (sem tabela de log).
-
-    Só diz quem fez quando o banco sabe: criou a tarefa (created_by) e enviou o arquivo (uploaded_by).
-    """
-    def proj(p):
-        return {"slug": p.slug, "name": p.name, "icon": p.icon, "color": p.color} if p else None
-
-    def ev(kind, at, text, project, who=None):
-        return {"kind": kind, "at": aware(at).isoformat(), "text": text, "project": proj(project), "who": person(who)}
-
-    live = Project.status != "ARCHIVED"
-    q = lambda col: select(Task).join(Project).where(live, col.is_not(None)).order_by(col.desc()).limit(FEED_RAW)  # noqa: E731
-    events = [ev("task_new", t.created_at, t.title, t.project, t.created_by) for t in dbs.scalars(q(Task.created_at))]
-    events += [ev("task_done", t.completed_at, t.title, t.project) for t in dbs.scalars(q(Task.completed_at))]
-    events += [
-        ev("project", p.created_at, p.name, p)
-        for p in dbs.scalars(select(Project).where(live).order_by(Project.created_at.desc()).limit(FEED_RAW))
-    ]
-    events += [
-        ev("file", f.created_at, f.name, f.project, f.uploaded_by)
-        for f in dbs.scalars(select(StoredFile).order_by(StoredFile.created_at.desc()).limit(FEED_RAW))
-    ]
-    groups: list[dict] = []
-    for e in sorted(events, key=lambda e: e["at"], reverse=True):
-        who, slug = (e["who"] or {}).get("id"), (e["project"] or {}).get("slug")
-        g = groups[-1] if groups else None
-        # eventos seguidos do mesmo tipo, pessoa e projeto viram uma linha só ("enviou 8 arquivos")
-        if g and e["kind"] != "project" and (g["kind"], g["_who"], g["_slug"]) == (e["kind"], who, slug):
-            g["count"] += 1
-        else:
-            groups.append(e | {"count": 1, "_who": who, "_slug": slug})
-    return [{k: v for k, v in g.items() if not k.startswith("_")} for g in groups[:FEED_SIZE]]

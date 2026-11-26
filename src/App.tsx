@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Badge } from 'prism'
 import { LogOut, Search } from 'lucide-react'
-import { navGroups, SNAPSHOT_DATE, type ViewId } from './data/lab'
+import { navGroups, type ViewId } from './data/lab'
 import { CommandMenu, isMac } from './components/CommandMenu'
 import { ProjectForm } from './components/ProjectForm'
 import { ProjectIcon } from './components/ui'
@@ -25,7 +24,7 @@ import { FileBox } from './components/FileBox'
 
 const items = navGroups.flatMap((g) => g.items)
 const INVITE = '#/convite/'
-const pills = (['overview', 'projects', 'tasks', 'calendar', 'members'] as const).map((id) => items.find((i) => i.id === id)!)
+const pills = (['overview', 'infra', 'projects', 'tasks', 'calendar'] as const).map((id) => items.find((i) => i.id === id)!)
 
 // rotas por hash: #/overview, #/projects, #/p/<slug>, #/p/<slug>/<id da tarefa>
 // O slug passa pelo SLUG antes de virar caminho de API: "#/p/..%2Fadmin" não chama outra rota (path traversal no cliente).
@@ -149,7 +148,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             ))}
           </div>
         </nav>
-        <p className="mono lab-foot">v0.5.0-alpha.4</p>
+        <p className="mono lab-foot">v0.6.0-alpha.1</p>
       </aside>
 
       <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}/${route.task ?? ''}` : route.view}>
@@ -157,13 +156,12 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           <header className="lab-top">
             {route.view === 'overview' ? (
               <div className="lab-hello">
-                <h1>Overview</h1>
+                <h1>Command Center</h1>
                 <span>{today()}</span>
               </div>
             ) : (
               <h1>{title}</h1>
             )}
-            {route.view === 'infra' ? <Badge label={`snapshot ${SNAPSHOT_DATE}`} tone="warning" size="sm" dot /> : null}
             <nav className="lab-pills" aria-label="Atalhos">
               {pills.map((n) => (
                 <a key={n.id} href={`#/${n.id}`} className={route.view === n.id ? 'is-active' : ''} aria-current={route.view === n.id ? 'page' : undefined}>
@@ -205,7 +203,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         ) : route.view === 'settings' ? (
           <Settings me={me} onChanged={() => window.location.reload()} />
         ) : route.view === 'infra' ? (
-          <Infra />
+          <Infra me={me} />
         ) : (
           <Soon id={route.view} />
         )}

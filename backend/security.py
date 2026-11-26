@@ -93,14 +93,14 @@ def install(app, public_url: str, *, auth_limit: int = 30) -> None:
         # corpo sem tamanho (chunked) escaparia do limite acima; o front sempre manda Content-Length
         if request.method in UNSAFE and "transfer-encoding" in request.headers and not upload:
             return JSONResponse({"detail": "envie o tamanho do corpo (Content-Length)"}, status_code=411)
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith(("/api/", "/hooks/")):  # /hooks: heartbeat e deploy, chamados por máquinas
             ip = client_ip(request)
             if not limiter.allow(f"api:{ip}", API_LIMIT, 60) or (
                 request.method in UNSAFE and not limiter.allow(f"api-write:{ip}", API_WRITE_LIMIT, 60)
             ):
                 return JSONResponse({"detail": "muitas requisições seguidas, aguarde um minuto"}, status_code=429)
         response = await call_next(request)
-        if request.url.path.startswith(("/api/", "/auth/")):
+        if request.url.path.startswith(("/api/", "/auth/", "/hooks/")):
             response.headers["Cache-Control"] = "no-store"  # resposta de API tem dado da equipe: nada de cache em proxy/navegador
         for k, v in HEADERS.items():
             response.headers.setdefault(k, v)

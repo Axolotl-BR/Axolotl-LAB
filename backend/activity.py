@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 PREFIX_SCOPE = {"auth.": "ADMIN", "access.": "ADMIN", "finance.": "MANAGER"}
 GROUPS = {
     "work": ("project.", "task.", "file.", "calendar.", "team."),
+    "ops": ("infra.", "release."),
     "access": ("auth.", "access."),
     "finance": ("finance.",),
 }
@@ -55,6 +56,7 @@ def activity_out(a: Activity, viewer: User) -> dict:
 def list_activity(
     project: str = "",
     group: str = "",
+    actor: str = Query("", pattern=r"^(|system|\d{1,9})$"),  # id da pessoa, ou "system" para o que o Lab fez sozinho
     before: int | None = None,
     limit: int = Query(50, ge=1, le=100),
     user: User = Depends(current_user),
@@ -65,6 +67,8 @@ def list_activity(
     stmt = select(Activity).where(Activity.scope.in_(SCOPES.get(user.role, ("TEAM",))))
     if project:
         stmt = stmt.where(Activity.project_id == get_project(dbs, project).id)
+    if actor:
+        stmt = stmt.where(Activity.actor_id.is_(None) if actor == "system" else Activity.actor_id == int(actor))
     if group in GROUPS:
         stmt = stmt.where(or_(*(Activity.action.startswith(p, autoescape=True) for p in GROUPS[group])))
     if before:

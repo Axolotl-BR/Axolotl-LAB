@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Button } from 'prism'
+import { Button, Select } from 'prism'
 import {
   Archive,
+  CirclePause,
+  CirclePlay,
+  Link2,
+  Rocket,
+  Server,
+  ServerCrash,
+  ServerOff,
+  Tag,
   ArrowRightLeft,
   CalendarDays,
   CheckCircle2,
@@ -19,7 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { ROLE_LABEL, STATUS, TASK_STATUS } from '../data/lab'
-import { api, ago, fmtDate, fmtMoney, type Activity as Row } from '../lib/api'
+import { api, ago, fmtDate, fmtDuration, fmtMoney, useApi, type Activity as Row, type Person, type Project } from '../lib/api'
 import type { Me } from '../lib/auth'
 
 const FIELD: Record<string, string> = {
@@ -79,6 +87,19 @@ function describe(a: Row): { icon: LucideIcon; who: string | null; text: string;
     case 'access.reset_link': return { icon: KeyRound, who, text: 'gerou um link de senha para', what: s }
     case 'access.invite_created': return { icon: UserPlus, who, text: `gerou um convite de ${role(d.role)} para`, what: s || 'qualquer e-mail' }
     case 'access.invite_revoked': return { icon: Trash2, who, text: 'revogou o convite de', what: s || 'qualquer e-mail' }
+    case 'infra.down': return { icon: ServerCrash, who: s, text: `caiu${d.cause ? `: ${d.cause}` : ''}` }
+    case 'infra.up':
+      return { icon: Server, who: s, text: typeof d.down_s === 'number' ? `voltou ao ar depois de ${fmtDuration(d.down_s)}` : 'voltou ao ar' }
+    case 'infra.added': return { icon: Server, who, text: 'passou a monitorar', what: s }
+    case 'infra.removed': return { icon: ServerOff, who, text: 'parou de monitorar', what: s }
+    case 'infra.paused': return { icon: CirclePause, who, text: 'pausou o monitor de', what: s }
+    case 'infra.resumed': return { icon: CirclePlay, who, text: 'retomou o monitor de', what: s }
+    case 'infra.token': return { icon: Link2, who, text: 'gerou um link de heartbeat novo para', what: s }
+    case 'release.created': return { icon: Tag, who, text: 'publicou a release', what: s }
+    case 'release.deployed':
+      // sem ator = veio da automação (/hooks/deploy): "Deploy automático de ALT Bot v2.0 em produção"
+      return { icon: Rocket, who: who ?? 'Deploy automático', text: who ? 'fez deploy de' : 'de', what: `${s}${d.environment ? ` em ${d.environment}` : ''}` }
+    case 'release.deleted': return { icon: Trash2, who, text: 'apagou a release', what: s }
     default: return { icon: Pencil, who, text: a.action, what: s }
   }
 }
@@ -96,7 +117,20 @@ function dayLabel(key: string) {
 const PAGE = 40
 
 // Linha do tempo: o histórico inteiro (Activity) ou o de um projeto. Paginada por cursor (id do último).
-export function Timeline({ project, group = '', size = PAGE }: { project?: string; group?: string; size?: number }) {
+// `paged` false (Command Center): só a primeira página, sem "Carregar mais".
+export function Timeline({
+  project,
+  group = '',
+  actor = '',
+  size = PAGE,
+  paged = true,
+}: {
+  project?: string
+  group?: string
+  actor?: string
+  size?: number
+  paged?: boolean
+}) {
   const [rows, setRows] = useState<Row[]>([])
   const [state, setState] = useState<{ loading: boolean; error: string | null; more: boolean }>({ loading: true, error: null, more: false })
 
@@ -105,11 +139,12 @@ export function Timeline({ project, group = '', size = PAGE }: { project?: strin
     const q = new URLSearchParams({ limit: String(size) })
     if (project) q.set('project', project)
     if (group) q.set('group', group)
+    if (actor) q.set('actor', actor)
     if (before) q.set('before', String(before))
     try {
       const page = await api<Row[]>(`/api/activity?${q}`)
       setRows((r) => (before ? [...r, ...page] : page))
-      setState({ loading: false, error: null, more: page.length === size })
+      setState({ loading: false, error: null, more: paged && page.length === size })
     } catch (e) {
       setState({ loading: false, error: (e as Error).message, more: false })
     }
@@ -119,7 +154,7 @@ export function Timeline({ project, group = '', size = PAGE }: { project?: strin
     setRows([])
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, group])
+  }, [project, group, actor])
 
   if (state.error && rows.length === 0)
     return (
@@ -193,30 +228,49 @@ export function Timeline({ project, group = '', size = PAGE }: { project?: strin
 const GROUPS = [
   { id: '', label: 'Tudo' },
   { id: 'work', label: 'Projetos e tarefas' },
+  { id: 'ops', label: 'Operação' },
   { id: 'finance', label: 'Finanças', managers: true },
   { id: 'access', label: 'Acesso e segurança', admin: true },
 ]
 
-// Histórico do Lab. Cada papel vê o que lhe cabe: o filtro também é aplicado no servidor.
+// Activity Center: o que aconteceu no ecossistema, de gente e do próprio Lab (quedas, deploys automáticos).
+// Cada papel vê o que lhe cabe: o filtro de visibilidade é do servidor; estes filtros só recortam.
 export function Activity({ me }: { me: Me }) {
   const [group, setGroup] = useState('')
+  const [actor, setActor] = useState('')
+  const [project, setProject] = useState('')
+  const people = useApi<Person[]>('/api/members').data ?? []
+  const projects = useApi<Project[]>('/api/projects').data ?? []
   const canManage = me.role === 'ADMIN' || me.role === 'MANAGER'
   const groups = GROUPS.filter((g) => (!g.managers || canManage) && (!g.admin || me.role === 'ADMIN'))
   return (
     <div className="lab-stack">
-      <div className="lab-tasks-head">
-        <p className="lab-hint">Quem fez o quê no Lab, gravado pelo servidor no momento da mudança.</p>
-        {groups.length > 2 ? (
-          <div className="lab-seg" role="radiogroup" aria-label="Filtrar histórico">
-            {groups.map((g) => (
-              <button key={g.id} type="button" role="radio" aria-checked={group === g.id} className={group === g.id ? 'is-on' : ''} onClick={() => setGroup(g.id)}>
-                {g.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+      <div className="lab-activity-filters">
+        <div className="lab-seg" role="radiogroup" aria-label="Tipo de evento">
+          {groups.map((g) => (
+            <button key={g.id} type="button" role="radio" aria-checked={group === g.id} className={group === g.id ? 'is-on' : ''} onClick={() => setGroup(g.id)}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+        <Select
+          label="Quem"
+          hideLabel
+          variant="compact"
+          value={actor}
+          onChange={setActor}
+          options={[{ id: '', label: 'Todas as pessoas' }, { id: 'system', label: 'O próprio Lab (automático)' }, ...people.map((p) => ({ id: String(p.id), label: p.name }))]}
+        />
+        <Select
+          label="Projeto"
+          hideLabel
+          variant="compact"
+          value={project}
+          onChange={setProject}
+          options={[{ id: '', label: 'Todos os projetos' }, ...projects.map((p) => ({ id: p.slug, label: p.name }))]}
+        />
       </div>
-      <Timeline group={group} />
+      <Timeline group={group} actor={actor} project={project || undefined} />
     </div>
   )
 }

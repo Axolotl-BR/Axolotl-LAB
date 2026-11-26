@@ -6,10 +6,12 @@ O token do Discord é usado uma vez para ler o perfil e jogado fora. A sessão d
 (cookie com token aleatório, só o hash é guardado), então dá para revogar. O cookie assinado do
 SessionMiddleware serve apenas para o `state` do OAuth.
 """
+import asyncio
 import logging
 import os
 import secrets
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -21,12 +23,15 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import db
+import monitor
 import security
 from access import DISCORD, is_team  # noqa: F401  (is_team é reexportado para os testes)
 from activity import log, router as activity_router
 from deps import COOKIE, current_user, find_session, open_session, require_admin, set_session_cookie
 from models import User, now
+from routes_infra import hooks as infra_hooks, router as infra_router
 from routes_projects import router as projects_router
+from routes_releases import hooks as release_hooks, router as releases_router
 from routes_todos import router as todos_router
 from routes_tasks import router as tasks_router
 from routes_labid import auth_router as labid_auth_router, router as labid_router
@@ -58,6 +63,10 @@ class Settings:
         explicit = os.environ.get("COOKIE_SECURE")
         self.cookie_secure = explicit == "1" if explicit in ("0", "1") else self.public_url.startswith("https://")
         self.db_path = db.database_path()
+        # Infrastructure: o loop do monitor (LAB_MONITORS=0 desliga), alerta fora do Lab e o gancho de deploy
+        self.monitors = os.environ.get("LAB_MONITORS", "1") != "0"
+        self.alert_webhook = os.environ.get("LAB_ALERT_WEBHOOK", "")
+        self.ingest_token = os.environ.get("LAB_INGEST_TOKEN", "")
 
     @property
     def redirect_uri(self) -> str:
@@ -92,7 +101,14 @@ def create_app() -> FastAPI:
     if len(settings.secret_key) < 32:
         raise RuntimeError("SECRET_KEY ausente ou curta demais (mínimo 32 caracteres)")
 
-    app = FastAPI(title="Axolotl Lab", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        task = asyncio.create_task(monitor.run(app)) if settings.monitors else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="Axolotl Lab", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.secret_key,
@@ -118,6 +134,10 @@ def create_app() -> FastAPI:
     app.include_router(reports_router)
     app.include_router(activity_router)
     app.include_router(todos_router)
+    app.include_router(infra_router)
+    app.include_router(infra_hooks)
+    app.include_router(releases_router)
+    app.include_router(release_hooks)
 
     @app.get("/auth/login")
     def login(request: Request):

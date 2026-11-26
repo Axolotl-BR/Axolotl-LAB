@@ -38,25 +38,60 @@ export type Task = {
   updated_at: string
 }
 export type TaskInput = Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'due_date'> & { assignee_id: number | null }
+export type ProjectBrief = Pick<Project, 'slug' | 'name' | 'icon' | 'color'>
+export type MonitorStatus = 'UP' | 'DOWN' | 'UNKNOWN' | 'PAUSED'
+export type Monitor = {
+  id: number
+  name: string
+  kind: 'HTTP' | 'HEARTBEAT'
+  url: string | null
+  interval_s: number
+  project: ProjectBrief | null
+  paused: boolean
+  status: MonitorStatus
+  last_check_at: string | null
+  last_ok_at: string | null
+  last_latency_ms: number | null
+  last_error: string
+  uptime: { '24h': number | null; '7d': number | null; '30d': number | null }
+  bars: (number | null)[]
+  incident: { started_at: string; cause: string } | null
+  heartbeat_url?: string
+}
+export type InfraSummary = { total: number; up: number; down: number; unknown: number; paused: number }
+export type Incident = {
+  id: number
+  monitor: string
+  project: ProjectBrief | null
+  cause: string
+  started_at: string
+  ended_at: string | null
+  duration_s: number
+}
+export type InfraData = { monitors: Monitor[]; summary: InfraSummary; incidents: Incident[] }
+export type Release = {
+  id: number
+  kind: 'RELEASE' | 'DEPLOY'
+  version: string
+  title: string
+  notes: string
+  environment: string
+  at: string
+  source: 'manual' | 'api'
+  created_by: Person | null
+  project: ProjectBrief
+}
 export type Overview = {
-  heat: { weeks: string[]; rows: { slug: string; name: string; color: string; counts: number[] }[] }
   projects: Record<string, number>
   overdue: number
-  members: number
+  infra: { monitors: Monitor[]; summary: InfraSummary }
+  attention: { late_tasks: Task[]; late_total: number; urgent: Task[]; late_projects: Project[] }
+  releases: Release[]
+  shipped_7d: number
   recent: (Project & { tasks: { total: number; done: number }; open: string[] })[]
-  deadlines: Project[]
   due_tasks: Task[]
   mine: { total: number; tasks: Task[] }
-  feed: {
-    kind: 'task_new' | 'task_done' | 'project' | 'file'
-    at: string
-    text: string
-    project: Pick<Project, 'slug' | 'name' | 'icon' | 'color'> | null
-    who: Person | null
-    count: number
-  }[]
 }
-export type ProjectBrief = Pick<Project, 'slug' | 'name' | 'icon' | 'color'>
 export type Activity = {
   id: number
   at: string
@@ -135,6 +170,17 @@ export function ago(iso: string) {
   if (min < 60 * 24 * 30) return rtf.format(-Math.round(min / 1440), 'day')
   return fmtDate(iso)
 }
+
+// "há 12 min", "2 h 5 min", "3 dias": duração legível para incidentes e quedas
+export function fmtDuration(seconds: number) {
+  const m = Math.max(0, Math.round(seconds / 60))
+  if (m < 1) return 'menos de 1 min'
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  if (h < 48) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`
+  return `${Math.round(h / 24)} dias`
+}
+export const fmtPct = (n: number | null) => (n === null ? '—' : `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`)
 
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('pt-BR') : '—'

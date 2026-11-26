@@ -10,6 +10,27 @@ from routes_finance import month_totals
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 WEEKS = 8
+HEAT_WEEKS, HEAT_ROWS = 12, 7
+
+
+def activity_heat(tasks: list[Task]) -> dict:
+    """Mapa de calor: tarefas criadas + concluídas por projeto e semana (12 semanas, 7 projetos mais ativos)."""
+    today = date.today()
+    first = today - timedelta(days=today.weekday(), weeks=HEAT_WEEKS - 1)  # segunda-feira da semana mais antiga
+    rows: dict[int, dict] = {}
+
+    def bump(p: Project, d) -> None:
+        k = (aware(d).date() - first).days // 7
+        if 0 <= k < HEAT_WEEKS:
+            r = rows.setdefault(p.id, {"slug": p.slug, "name": p.name, "color": p.color, "counts": [0] * HEAT_WEEKS})
+            r["counts"][k] += 1
+
+    for t in tasks:
+        bump(t.project, t.created_at)
+        if t.completed_at:
+            bump(t.project, t.completed_at)
+    top = sorted(rows.values(), key=lambda r: (-sum(r["counts"]), r["name"]))[:HEAT_ROWS]
+    return {"weeks": [(first + timedelta(weeks=i)).isoformat() for i in range(HEAT_WEEKS)], "rows": top}
 
 
 @router.get("/reports")
@@ -43,4 +64,5 @@ def reports(user: User = Depends(current_user), dbs=Depends(get_db)):
         "projects": sorted(by_project.values(), key=lambda r: (-r["total"], r["name"])),
         "people": [{"name": n, "open": c} for n, c in sorted(people.items(), key=lambda x: (-x[1], x[0]))][:8],
         "finance": month_totals(dbs, 6) if user.role in ("ADMIN", "MANAGER") else None,
+        "heat": activity_heat(tasks),
     }

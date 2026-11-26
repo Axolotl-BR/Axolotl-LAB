@@ -1,16 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, useToast } from 'prism'
-import { CheckCircle2, ChevronRight, FolderPlus, Paperclip, Plus } from 'lucide-react'
-import { PRIORITY, STATUS } from '../data/lab'
+import { Rocket, Tag } from 'lucide-react'
+import { PRIORITY } from '../data/lab'
 import { Async, CountUp, PersonChip, ProjectIcon, StatusBadge } from '../components/ui'
 import { DueDate } from '../components/TaskBoard'
 import { FocusTimer } from '../components/FocusTimer'
 import { MonthCard } from '../components/MonthCard'
+import { StatusDot, UptimeBars } from '../components/Ops'
 import { TodoList } from '../components/TodoList'
-import { ago, api, fmtDate, useApi, type Overview as OverviewData, type Task } from '../lib/api'
+import { Timeline } from './Activity'
+import { ago, api, fmtDate, fmtDuration, fmtPct, useApi, type Overview as OverviewData, type Task } from '../lib/api'
 
+// Command Center: abrir o Lab e entender o estado do ecossistema em segundos. Atualiza sozinho a cada minuto.
 export function Overview({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
   const { data, error, loading, reload } = useApi<OverviewData>('/api/overview')
+  useEffect(() => {
+    const t = setInterval(reload, 60_000)
+    return () => clearInterval(t)
+  }, [reload])
   return (
     <Async loading={loading && !data} error={error} onRetry={reload}>
       {data && <Body d={data} canManage={canManage} onNew={onNew} onChanged={reload} />}
@@ -62,129 +69,84 @@ function MineList({ tasks, total, onChanged }: { tasks: Task[]; total: number; o
   )
 }
 
-// sem dados, o mapa aparece apagado (mesmo formato) com a explicação por cima
-const GHOST = [0, 1, 2, 3].map((i) => ({ slug: `ghost-${i}`, name: '', color: '', counts: Array<number>(12).fill(0) }))
+const daysLate = (iso: string) => Math.max(1, Math.round((Date.now() - new Date(`${iso}T00:00:00`).getTime()) / 86400000))
 
-function Heat({ heat }: { heat: OverviewData['heat'] }) {
-  const max = Math.max(1, ...heat.rows.flatMap((r) => r.counts))
-  const label = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
-  const empty = heat.rows.length === 0
+// O que pede ação agora: quedas, tarefas atrasadas, urgentes e projetos com prazo vencido. Cada linha leva ao lugar.
+function Attention({ d }: { d: OverviewData }) {
+  const down = d.infra.monitors.filter((m) => m.incident)
+  const { late_tasks, late_total, urgent, late_projects } = d.attention
+  if (!down.length && !late_tasks.length && !urgent.length && !late_projects.length)
+    return <p className="lab-hint">Nada pedindo atenção agora: nenhum serviço fora do ar, tarefa atrasada ou urgente.</p>
   return (
-    <div className="lab-heat-wrap">
-      <div
-        className={`lab-heat ${empty ? 'is-ghost' : ''}`}
-        role={empty ? undefined : 'table'}
-        aria-hidden={empty || undefined}
-        aria-label={empty ? undefined : 'Tarefas criadas e concluídas por projeto e semana'}
-      >
-      {(empty ? GHOST : heat.rows).map((r) => (
-        <div key={r.slug} className="lab-heat-row" role="row">
-          <a href={`#/p/${r.slug}`} className="lab-heat-name lab-clip" role="rowheader">
-            {r.name}
+    <ul className="lab-attn">
+      {down.map((m) => (
+        <li key={`m${m.id}`}>
+          <a href="#/infra" className="lab-attn-row is-down">
+            <StatusDot status="DOWN" />
+            <span className="lab-line-main">
+              <span className="lab-clip">{m.name} fora do ar</span>
+              <span className="lab-hint lab-clip">
+                há {fmtDuration((Date.now() - new Date(m.incident!.started_at).getTime()) / 1000)} · {m.incident!.cause}
+              </span>
+            </span>
           </a>
-          {r.counts.map((n, i) => (
-            <span
-              key={i}
-              role="cell"
-              className="lab-heat-cell"
-              title={`${r.name}, semana de ${label(heat.weeks[i])}: ${n}`}
-              aria-label={`semana de ${label(heat.weeks[i])}: ${n}`}
-              style={{ '--k': n / max } as React.CSSProperties}
-            />
-          ))}
-        </div>
+        </li>
       ))}
-      <div className="lab-heat-row lab-heat-axis" aria-hidden="true">
-        <span />
-        {heat.weeks.map((w, i) => (
-          <span key={w} className="mono">
-            {i % 2 === 0 ? label(w) : ''}
-          </span>
-        ))}
-      </div>
-      </div>
-      {empty && (
-        <div className="lab-heat-empty">
-          <strong>O mapa acende com o trabalho</strong>
-          <p className="lab-hint">Cada quadrado é uma semana de um projeto: quanto mais tarefas criadas e concluídas, mais forte o roxo.</p>
-          <a href="#/projects" className="lab-link lab-small">
-            abrir um projeto e criar tarefas
+      {late_projects.map((p) => (
+        <li key={`p${p.id}`}>
+          <a href={`#/p/${p.slug}`} className="lab-attn-row">
+            <ProjectIcon project={p} size={20} />
+            <span className="lab-line-main">
+              <span className="lab-clip">Prazo de {p.name} venceu</span>
+              <span className="lab-hint">{fmtDate(p.due_date)}</span>
+            </span>
           </a>
-        </div>
-      )}
-    </div>
-  )
-}
-
-const FEED = {
-  task_new: { icon: Plus, verb: 'criou a tarefa', verbMany: 'criou', fallback: 'Tarefa criada' },
-  task_done: { icon: CheckCircle2, verb: '', verbMany: '', fallback: 'Tarefa concluída' },
-  project: { icon: FolderPlus, verb: '', verbMany: '', fallback: 'Projeto criado' },
-  file: { icon: Paperclip, verb: 'enviou', verbMany: 'enviou', fallback: 'Arquivo enviado' },
-} as const
-
-// "enviou 8 arquivos", "3 tarefas concluídas": o texto do evento só aparece quando é um só
-const MANY = {
-  task_new: (n: number) => `${n} tarefas`,
-  task_done: (n: number) => `${n} tarefas concluídas`,
-  project: (n: number) => `${n} projetos`,
-  file: (n: number) => `${n} arquivos`,
-} as const
-
-function Feed({ feed }: { feed: OverviewData['feed'] }) {
-  if (feed.length === 0)
-    return <p className="lab-hint">Nada por aqui ainda. Tarefas, arquivos e projetos novos aparecem aqui conforme a equipe trabalha.</p>
-  return (
-    <ol className="lab-feed">
-      {feed.map((e, i) => {
-        const k = FEED[e.kind]
-        return (
-          <li key={i}>
-            <a href={e.project ? `#/p/${e.project.slug}` : '#/files'} className={`lab-feed-row is-${e.kind}`}>
-              <span className="lab-feed-icon" aria-hidden="true">
-                <k.icon size={14} />
+        </li>
+      ))}
+      {late_tasks.map((t) => (
+        <li key={`l${t.id}`}>
+          <a href={`#/p/${t.project.slug}/${t.id}`} className="lab-attn-row">
+            <ProjectIcon project={t.project} size={20} />
+            <span className="lab-line-main">
+              <span className="lab-clip">{t.title}</span>
+              <span className="lab-hint lab-clip">
+                {t.project.name} · atrasada há {daysLate(t.due_date!)} {daysLate(t.due_date!) === 1 ? 'dia' : 'dias'}
+                {t.assignee ? ` · ${t.assignee.name}` : ''}
               </span>
-              <span className="lab-line-main">
-                <span className="lab-feed-text">
-                  {e.count > 1 ? (
-                    <>
-                      {e.who && k.verbMany ? <strong>{e.who.name} </strong> : null}
-                      {k.verbMany ? `${k.verbMany} ` : ''}
-                      <em>{MANY[e.kind](e.count)}</em>
-                    </>
-                  ) : e.who && k.verb ? (
-                    <>
-                      <strong>{e.who.name}</strong> {k.verb} <em>{e.text}</em>
-                    </>
-                  ) : (
-                    <>
-                      {k.fallback}: <em>{e.text}</em>
-                    </>
-                  )}
-                </span>
-                <span className="lab-hint lab-clip">
-                  {e.project && e.kind !== 'project' ? `${e.project.name} · ` : ''}
-                  <time dateTime={e.at}>{ago(e.at)}</time>
-                </span>
+            </span>
+          </a>
+        </li>
+      ))}
+      {urgent.map((t) => (
+        <li key={`u${t.id}`}>
+          <a href={`#/p/${t.project.slug}/${t.id}`} className="lab-attn-row">
+            <ProjectIcon project={t.project} size={20} />
+            <span className="lab-line-main">
+              <span className="lab-clip">{t.title}</span>
+              <span className="lab-hint lab-clip">
+                {t.project.name} · urgente{t.due_date ? ` · ${fmtDate(t.due_date)}` : ''}
               </span>
-            </a>
-          </li>
-        )
-      })}
-    </ol>
+            </span>
+          </a>
+        </li>
+      ))}
+      {late_total > late_tasks.length ? <li className="lab-hint lab-small">e mais {late_total - late_tasks.length} tarefas atrasadas</li> : null}
+    </ul>
   )
 }
 
 function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: boolean; onNew: () => void; onChanged: () => void }) {
   const total = Object.values(d.projects).reduce((a, b) => a + b, 0)
-  if (total === 0)
+  const s = d.infra.summary
+  if (total === 0 && s.total === 0)
     return (
       <section className="lab-card lab-empty">
-        <span className="lab-label">Workspace vazio</span>
-        <p>Nenhum projeto cadastrado ainda. Cada projeto ganha uma página própria com status, responsáveis, tarefas e arquivos.</p>
+        <span className="lab-label">Ecossistema vazio</span>
+        <p>Nenhum projeto nem serviço cadastrado ainda. Projetos ganham página com tarefas, releases e arquivos; serviços são monitorados em Infrastructure.</p>
         {canManage ? (
-          <div>
+          <div className="lab-actions">
             <Button label="Criar o primeiro projeto" onClick={onNew} />
+            <Button label="Abrir Infrastructure" variant="outline" href="#/infra" />
           </div>
         ) : (
           <p className="lab-hint">Peça a um manager ou admin para cadastrar.</p>
@@ -192,28 +154,70 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
       </section>
     )
 
-  // número, rótulo e o que ele conta; só o atraso ganha cor, e só quando existe
+  const attention = d.attention.late_total + d.attention.urgent.length + d.attention.late_projects.length + s.down
   const tiles = [
-    { label: 'Projetos ativos', value: d.projects.ACTIVE, hint: 'em andamento agora' },
-    { label: 'Concluídos', value: d.projects.COMPLETED, hint: 'projetos entregues' },
-    { label: 'Atrasados', value: d.overdue, hint: 'prazo vencido, ainda abertos', warn: d.overdue > 0 },
-    { label: 'Pessoas', value: d.members, hint: 'com acesso ao Lab' },
+    { label: 'Serviços no ar', value: s.total ? `${s.up}/${s.total}` : '—', hint: s.total ? (s.down ? `${s.down} fora do ar` : 'todos respondendo') : 'nenhum monitorado', warn: s.down > 0 },
+    { label: 'Incidentes abertos', value: s.down, hint: 'quedas em andamento', warn: s.down > 0 },
+    { label: 'Precisa de atenção', value: attention, hint: 'atrasos, urgências e quedas', warn: attention > 0 },
+    { label: 'Entregas em 7 dias', value: d.shipped_7d, hint: 'releases e deploys registrados' },
   ]
+  const services = d.infra.monitors.slice(0, 6)
+
   return (
     <div className="lab-dash">
-      <section className="lab-stats" aria-label="Resumo">
+      <section className="lab-stats" aria-label="Estado do ecossistema">
         {tiles.map((t) => (
           <article key={t.label} className={`lab-stat ${t.warn ? 'is-warn' : ''}`}>
             <span className="lab-stat-head">{t.label}</span>
-            <strong className="lab-stat-value">
-              <CountUp value={t.value} />
-            </strong>
+            <strong className="lab-stat-value">{typeof t.value === 'number' ? <CountUp value={t.value} /> : t.value}</strong>
             <span className="lab-hint">{t.hint}</span>
           </article>
         ))}
       </section>
 
       <div className="lab-dash-grid">
+        <section className="lab-panel lab-span-2" aria-labelledby="cc-services">
+          <header className="lab-panel-head">
+            <h2 id="cc-services">Serviços</h2>
+            <a href="#/infra" className="lab-link lab-small">
+              Infrastructure
+            </a>
+          </header>
+          {services.length === 0 ? (
+            <p className="lab-hint">
+              Nenhum serviço monitorado ainda. Em Infrastructure um admin cadastra o site, a API (o Lab chama a URL) ou o bot (o bot
+              chama o Lab, heartbeat).
+            </p>
+          ) : (
+            <ul className="lab-svc-list">
+              {services.map((m) => (
+                <li key={m.id}>
+                  <a href="#/infra" className="lab-svc-row">
+                    <StatusDot status={m.status} />
+                    <span className="lab-line-main">
+                      <span className="lab-clip">{m.name}</span>
+                      <span className="lab-hint lab-clip">
+                        {m.incident ? `fora do ar · ${m.incident.cause}` : m.status === 'UNKNOWN' ? 'esperando a primeira checagem' : m.status === 'PAUSED' ? 'pausado' : `uptime 24 h ${fmtPct(m.uptime['24h'])}`}
+                      </span>
+                    </span>
+                    <UptimeBars bars={m.bars} label={`${m.name}: últimas 24 horas`} />
+                    <span className="mono lab-hint lab-svc-num">
+                      {m.kind === 'HTTP' ? (m.last_latency_ms === null ? '—' : `${m.last_latency_ms} ms`) : m.last_ok_at ? ago(m.last_ok_at) : '—'}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="lab-panel" aria-labelledby="cc-attn">
+          <header className="lab-panel-head">
+            <h2 id="cc-attn">Precisa de atenção</h2>
+          </header>
+          <Attention d={d} />
+        </section>
+
         <section className="lab-panel lab-span-2" aria-labelledby="ov-mine">
           <header className="lab-panel-head">
             <h2 id="ov-mine">Pra fazer agora</h2>
@@ -247,35 +251,9 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
           <MonthCard />
         </section>
 
-        <section className="lab-panel lab-span-2" aria-labelledby="ov-heat">
-          <header className="lab-panel-head">
-            <h2 id="ov-heat">Atividade</h2>
-            <span className="mono lab-hint">tarefas criadas + concluídas · 12 semanas</span>
-          </header>
-          <Heat heat={d.heat} />
-        </section>
-
-        {/* curtos lado a lado (mapa + status) e longos lado a lado (projetos + feed): nenhum painel estica vazio */}
-        <section className="lab-panel" aria-labelledby="ov-status">
-          <header className="lab-panel-head">
-            <h2 id="ov-status">Por status</h2>
-          </header>
-          <ul className="lab-bars">
-            {Object.entries(STATUS).map(([id, st]) => (
-              <li key={id}>
-                <span>{st.label}</span>
-                <span className="lab-bar" aria-hidden="true">
-                  <i style={{ width: `${(d.projects[id] / total) * 100}%` }} />
-                </span>
-                <span className="mono">{d.projects[id]}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
         <section className="lab-panel lab-span-2" aria-labelledby="ov-recent">
           <header className="lab-panel-head">
-            <h2 id="ov-recent">Projetos em movimento</h2>
+            <h2 id="ov-recent">Projetos em andamento</h2>
             <a href="#/projects" className="lab-link lab-small">
               todos os projetos
             </a>
@@ -321,21 +299,51 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
           </ul>
         </section>
 
-        <section className="lab-panel" aria-labelledby="ov-feed">
+        <section className="lab-panel" aria-labelledby="cc-activity">
           <header className="lab-panel-head">
-            <h2 id="ov-feed">O que aconteceu</h2>
+            <h2 id="cc-activity">Atividade recente</h2>
             <a href="#/activity" className="lab-link lab-small">
-              histórico completo
+              Activity Center
             </a>
           </header>
-          <Feed feed={d.feed} />
+          <Timeline size={6} paged={false} />
+        </section>
+
+        <section className="lab-panel" aria-labelledby="cc-deploys">
+          <header className="lab-panel-head">
+            <h2 id="cc-deploys">Últimas entregas</h2>
+          </header>
+          {d.releases.length === 0 ? (
+            <p className="lab-hint">Nenhuma release ou deploy registrado. Registre no Project Space ou mande pela automação (/hooks/deploy).</p>
+          ) : (
+            <ul className="lab-numbered">
+              {d.releases.map((r) => (
+                <li key={r.id}>
+                  <a href={`#/p/${r.project.slug}`} className="lab-numbered-row">
+                    <span className="lab-feed-icon" aria-hidden="true">
+                      {r.kind === 'DEPLOY' ? <Rocket size={14} /> : <Tag size={14} />}
+                    </span>
+                    <span className="lab-line-main">
+                      <span className="lab-clip">
+                        {r.project.name} <span className="mono">{r.version}</span>
+                      </span>
+                      <span className="lab-hint lab-clip">
+                        {r.kind === 'DEPLOY' ? `deploy${r.environment ? ` em ${r.environment}` : ''}` : 'release'}
+                        {r.source === 'api' ? ' · automático' : r.created_by ? ` · ${r.created_by.name}` : ''} · {ago(r.at)}
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="lab-panel" aria-labelledby="ov-due">
           <header className="lab-panel-head">
             <h2 id="ov-due">Vencendo em 7 dias</h2>
-            <a href="#/tasks" className="lab-link lab-small">
-              minhas tarefas
+            <a href="#/calendar" className="lab-link lab-small">
+              calendário
             </a>
           </header>
           {d.due_tasks.length === 0 ? (
@@ -344,7 +352,7 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
             <ul className="lab-numbered">
               {d.due_tasks.map((t) => (
                 <li key={t.id}>
-                  <a href={`#/p/${t.project.slug}`} className="lab-numbered-row">
+                  <a href={`#/p/${t.project.slug}/${t.id}`} className="lab-numbered-row">
                     <ProjectIcon project={t.project} size={26} />
                     <span className="lab-line-main">
                       <span className="lab-clip">{t.title}</span>
@@ -358,32 +366,6 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
                 </li>
               ))}
             </ul>
-          )}
-        </section>
-        <section className="lab-panel" aria-labelledby="ov-dead">
-          <header className="lab-panel-head">
-            <h2 id="ov-dead">Próximos prazos</h2>
-            <a href="#/calendar" className="lab-link lab-small">
-              calendário
-            </a>
-          </header>
-          {d.deadlines.length === 0 ? (
-            <p className="lab-hint">Nenhum projeto aberto com prazo futuro.</p>
-          ) : (
-            <ol className="lab-numbered">
-              {d.deadlines.map((p, i) => (
-                <li key={p.id}>
-                  <a href={`#/p/${p.slug}`} className="lab-numbered-row">
-                    <span className="lab-num-badge mono">{i + 1}</span>
-                    <span className="lab-line-main">
-                      <span className="lab-clip">{p.name}</span>
-                      <span className="lab-hint">{fmtDate(p.due_date)}</span>
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </a>
-                </li>
-              ))}
-            </ol>
           )}
         </section>
 

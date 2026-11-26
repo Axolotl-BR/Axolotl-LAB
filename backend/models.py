@@ -235,3 +235,88 @@ class CalendarEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     created_by: Mapped[User | None] = relationship()
+
+
+MONITOR_KINDS = ("HTTP", "HEARTBEAT")
+
+
+class Monitor(Base):
+    """Serviço monitorado (Infrastructure). HTTP: o Lab chama a URL. HEARTBEAT: o serviço chama o Lab.
+
+    Do heartbeat só o hash do token fica aqui. Status: UNKNOWN (sem dado ainda), UP ou DOWN.
+    """
+
+    __tablename__ = "monitors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(10))
+    url: Mapped[str | None] = mapped_column(String(300))
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    interval_s: Mapped[int] = mapped_column(default=300)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    paused: Mapped[bool] = mapped_column(default=False)
+    status: Mapped[str] = mapped_column(String(8), default="UNKNOWN")
+    fails: Mapped[int] = mapped_column(default=0)  # falhas seguidas
+    last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_latency_ms: Mapped[int | None] = mapped_column()
+    last_error: Mapped[str] = mapped_column(String(200), default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    project: Mapped[Project | None] = relationship()
+
+
+class MonitorCheck(Base):
+    """Uma checagem (ou batida de heartbeat). Guardada 35 dias: é dela que sai o uptime."""
+
+    __tablename__ = "monitor_checks"
+    __table_args__ = (Index("ix_monitor_checks_monitor_at", "monitor_id", "at"), Index("ix_monitor_checks_at", "at"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    monitor_id: Mapped[int] = mapped_column(ForeignKey("monitors.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    ok: Mapped[bool] = mapped_column()
+    latency_ms: Mapped[int | None] = mapped_column()
+    code: Mapped[int | None] = mapped_column()
+    error: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Incident(Base):
+    """Período fora do ar: abre na queda, fecha na volta."""
+
+    __tablename__ = "incidents"
+    __table_args__ = (Index("ix_incidents_monitor_id", "monitor_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    monitor_id: Mapped[int] = mapped_column(ForeignKey("monitors.id", ondelete="CASCADE"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cause: Mapped[str] = mapped_column(String(200), default="")
+
+    monitor: Mapped[Monitor] = relationship()
+
+
+RELEASE_KINDS = ("RELEASE", "DEPLOY")
+
+
+class Release(Base):
+    """Release (versão publicada) ou deploy (versão posta num ambiente) de um projeto. Manual ou via /hooks/deploy."""
+
+    __tablename__ = "releases"
+    __table_args__ = (Index("ix_releases_project_at", "project_id", "at"), Index("ix_releases_at", "at"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8), default="RELEASE")
+    version: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(120), default="")
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+    environment: Mapped[str] = mapped_column(String(30), default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | api
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    project: Mapped[Project] = relationship()
+    created_by: Mapped[User | None] = relationship()

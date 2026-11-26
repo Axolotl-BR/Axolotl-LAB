@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Badge, Button, useToast } from 'prism'
 import { Archive, ExternalLink, Pencil, RotateCcw } from 'lucide-react'
-import { CATEGORY } from '../data/lab'
+import { CATEGORY, MONITOR } from '../data/lab'
 import { TaskBoard } from '../components/TaskBoard'
 import { FileBox } from '../components/FileBox'
+import { Releases } from '../components/Releases'
+import { StatusDot } from '../components/Ops'
 import { Async, PersonChip, PriorityBadge, ProjectIcon, StatusBadge } from '../components/ui'
-import { api, fmtDate, useApi, type Project } from '../lib/api'
+import { api, fmtDate, fmtPct, useApi, type InfraData, type Project } from '../lib/api'
 import { Timeline } from './Activity'
 
 export function ProjectSpace({
@@ -27,6 +29,7 @@ export function ProjectSpace({
 }) {
   const path = `/api/projects/${encodeURIComponent(slug)}`
   const { data: p, error, loading, reload } = useApi<Project>(`${path}?v=${version}`)
+  const services = (useApi<InfraData>('/api/infra').data?.monitors ?? []).filter((m) => m.project?.slug === slug)
   const toast = useToast()
   const [confirming, setConfirming] = useState(false)
   const [tick, setTick] = useState(0) // gravou algo: a linha do tempo do projeto recarrega
@@ -128,6 +131,31 @@ export function ProjectSpace({
             openTask={task}
             onChanged={() => setTick((t) => t + 1)}
           />
+
+          <Releases slug={p.slug} canManage={canManage} archived={p.status === 'ARCHIVED'} onChanged={() => setTick((t) => t + 1)} />
+
+          {services.length > 0 ? (
+            <section className="lab-section" aria-labelledby="psvc-title">
+              <h2 id="psvc-title" className="lab-h2">
+                Serviços
+              </h2>
+              <ul className="lab-svc-list">
+                {services.map((m) => (
+                  <li key={m.id}>
+                    <a href="#/infra" className="lab-svc-row">
+                      <StatusDot status={m.status} />
+                      <span className="lab-line-main">
+                        <span className="lab-clip">{m.name}</span>
+                        <span className="lab-hint lab-clip">
+                          {MONITOR[m.status].label} · uptime 30 dias {fmtPct(m.uptime['30d'])}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="lab-section" aria-labelledby="pfiles-title">
             <h2 id="pfiles-title" className="lab-h2">

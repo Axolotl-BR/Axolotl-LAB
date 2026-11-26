@@ -883,3 +883,67 @@ html, body { background: var(--prism-neutral-950, #09090d); }
 }
 /* seletor dentro de tabela (papel em Members) não encolhe até sumir o texto no celular */
 .lab-table .prism-select { min-width: 140px; }
+
+/* ══ 0.6.0 (26/11/2026): Command Center, Infrastructure, releases e Activity Center ══ */
+
+/* ponto de status: a assinatura do Lab (verde no ar, vermelho fora, cinza sem dado ou pausado) */
+.lab-sdot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--text-muted); }
+.lab-sdot.is-up { background: #4cc38a; }
+.lab-sdot.is-down { background: var(--holiday); }
+.lab-sdot.is-paused { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-muted); }
+
+/* 24 barras de uma hora: o "momento" da Infrastructure, sem brilho */
+.lab-ubars { display: inline-flex; align-items: stretch; gap: 2px; height: 18px; flex: none; }
+.lab-ubars i { width: 4px; border-radius: 1px; background: var(--surface-hover, #1c1c25); }
+.lab-ubars i.is-up { background: color-mix(in srgb, #4cc38a 75%, var(--surface, #101015)); }
+.lab-ubars i.is-partial { background: color-mix(in srgb, var(--warning, #f59e0b) 80%, var(--surface, #101015)); }
+.lab-ubars i.is-down { background: var(--holiday); }
+
+.lab-infra-state { display: inline-flex; align-items: center; gap: 10px; color: var(--text-secondary, #90909d); font-size: 0.95rem; }
+.lab-infra-state.is-down { color: var(--text-primary, #f0f0f4); }
+.lab-code { padding: 2px 6px; border-radius: 4px; background: var(--surface-hover, #1c1c25); font-family: var(--font-mono, monospace); font-size: 12px; overflow-wrap: anywhere; }
+
+.lab-services { list-style: none; display: grid; gap: 12px; }
+.lab-service { display: grid; gap: 16px; padding: 16px 20px; }
+.lab-service.is-down { border-color: color-mix(in srgb, var(--holiday) 45%, var(--border-subtle, #20202a)); }
+.lab-service-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lab-service-name { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.lab-service-name strong { font-weight: 500; }
+.lab-service-body { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.lab-service-body .lab-ubars { height: 24px; }
+.lab-service-body .lab-ubars i { width: 6px; }
+.lab-service-nums { display: grid; grid-template-columns: repeat(4, minmax(72px, auto)); gap: 4px 24px; }
+.lab-service-nums dt { font-size: 12px; color: var(--text-muted); }
+.lab-service-nums dd { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.lab-service-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border-subtle, #20202a); }
+
+/* Command Center: lista de serviços e o que pede atenção */
+.lab-svc-list, .lab-attn { list-style: none; display: grid; }
+.lab-svc-row, .lab-attn-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; margin: 0 -8px; border-radius: var(--radius-sm, 6px); border-bottom: 1px solid var(--border-subtle, #20202a); transition: background-color 0.15s var(--ease); }
+.lab-svc-list li:last-child .lab-svc-row, .lab-attn li:last-child .lab-attn-row { border-bottom: 0; }
+.lab-svc-row:hover, .lab-attn-row:hover { background: var(--surface-hover, #1c1c25); }
+.lab-svc-row:focus-visible, .lab-attn-row:focus-visible { outline: 2px solid var(--focus-ring, #a34aff); outline-offset: 2px; }
+.lab-svc-row .lab-line-main, .lab-attn-row .lab-line-main { display: grid; gap: 2px; min-width: 0; font-weight: 400; font-size: 0.875rem; }
+.lab-svc-num { min-width: 72px; flex: none; text-align: right; font-size: 0.8125rem; white-space: nowrap; }
+.lab-attn-row.is-down .lab-line-main > span:first-child { color: var(--text-primary, #f0f0f4); font-weight: 500; }
+.lab-attn > li.lab-hint { padding-top: 8px; }
+
+/* releases e deploys do projeto */
+.lab-releases { list-style: none; display: grid; max-width: 860px; }
+.lab-release { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle, #20202a); }
+.lab-release:last-child { border-bottom: 0; }
+.lab-release-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.lab-release-head { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.lab-release-head strong { font-weight: 500; }
+.lab-release-notes { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Activity Center: filtros */
+.lab-activity-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lab-activity-filters .prism-select { min-width: 200px; }
+
+@media (max-width: 860px) {
+  .lab-svc-row .lab-ubars { display: none; }
+  .lab-service-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .lab-service-body .lab-ubars { width: 100%; justify-content: space-between; }
+  .lab-activity-filters .prism-select { min-width: 0; flex: 1 1 160px; }
+}

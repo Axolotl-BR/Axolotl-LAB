@@ -153,19 +153,19 @@ def test_reports_contam_do_banco(projeto, manager, member):
     assert member.get("/api/reports").json()["finance"] is None  # membro não vê dinheiro
 
 
-def test_mapa_de_calor_do_overview(projeto, manager):
+def test_mapa_de_calor_nos_reports(projeto, manager):
     t = manager.post(f"/api/projects/{projeto}/tasks", json={"title": "a"}).json()
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "b"})
     manager.patch(f"/api/tasks/{t['id']}", json={"status": "DONE"})
     manager.post("/api/projects", json={"name": "Sem tarefas"})
-    heat = manager.get("/api/overview").json()["heat"]
+    heat = manager.get("/api/reports").json()["heat"]
     assert len(heat["weeks"]) == 12 and date.fromisoformat(heat["weeks"][-1]).weekday() == 0
     assert [(r["name"], r["counts"][-1], sum(r["counts"])) for r in heat["rows"]] == [("ALT Bot", 3, 3)]  # 2 criadas + 1 concluída
     manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
-    assert manager.get("/api/overview").json()["heat"]["rows"] == []
+    assert manager.get("/api/reports").json()["heat"]["rows"] == []
 
 
-def test_overview_feed_prazos_e_progresso(projeto, manager):
+def test_overview_prazos_atencao_e_progresso(projeto, manager):
     hoje = date.today()
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "atrasada", "due_date": (hoje - timedelta(days=2)).isoformat()})
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "logo", "due_date": (hoje + timedelta(days=3)).isoformat()})
@@ -176,23 +176,18 @@ def test_overview_feed_prazos_e_progresso(projeto, manager):
     assert [t["title"] for t in o["due_tasks"]] == ["atrasada", "logo"]  # 7 dias, sem as concluídas
     assert o["recent"][0]["tasks"] == {"total": 4, "done": 1}
     assert o["recent"][0]["open"] == ["atrasada", "logo", "longe"]  # checklist do card: só abertas, por urgência
-    kinds = [(e["kind"], e["text"]) for e in o["feed"]]
-    assert ("task_done", "feita") in kinds and ("project", "ALT Bot") in kinds
-    novo = next(e for e in o["feed"] if e["kind"] == "task_new")
-    assert novo["who"]["name"] and novo["project"]["slug"] == projeto
-    assert next(e for e in o["feed"] if e["kind"] == "task_done")["who"] is None  # o banco não sabe quem concluiu
+    assert [t["title"] for t in o["attention"]["late_tasks"]] == ["atrasada"] and o["attention"]["late_total"] == 1
     manager.patch(f"/api/projects/{projeto}", json={"status": "ARCHIVED"})
     o = manager.get("/api/overview").json()
-    assert o["due_tasks"] == [] and o["feed"] == []
+    assert o["due_tasks"] == [] and o["attention"]["late_tasks"] == []
 
 
-def test_feed_agrupa_eventos_seguidos_e_overview_traz_minhas_tarefas(projeto, manager):
+def test_overview_traz_minhas_tarefas_e_as_urgentes(projeto, manager):
     eu = manager.get("/api/me").json()["id"]
     for i in range(3):
         manager.post(f"/api/projects/{projeto}/tasks", json={"title": f"t{i}", "assignee_id": None})
     manager.patch(f"/api/projects/{projeto}", json={"owner_id": eu})
     manager.post(f"/api/projects/{projeto}/tasks", json={"title": "minha", "assignee_id": eu, "priority": "URGENT"})
     o = manager.get("/api/overview").json()
-    novas = [e for e in o["feed"] if e["kind"] == "task_new"]
-    assert len(novas) == 1 and novas[0]["count"] == 4  # 4 criações seguidas do mesmo autor no mesmo projeto = 1 linha
+    assert [t["title"] for t in o["attention"]["urgent"]] == ["minha"]
     assert o["mine"]["total"] == 1 and o["mine"]["tasks"][0]["title"] == "minha"

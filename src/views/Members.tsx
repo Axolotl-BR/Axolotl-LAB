@@ -45,7 +45,7 @@ function TeamList() {
 }
 
 // Link mostrado uma vez só, com botão de copiar: é ele que a pessoa vai abrir.
-function OneTimeLink({ url, label, onDone }: { url: string; label: string; onDone: () => void }) {
+export function OneTimeLink({ url, label, onDone }: { url: string; label: string; onDone: () => void }) {
   const toast = useToast()
   async function copy() {
     try {

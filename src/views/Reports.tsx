@@ -1,4 +1,5 @@
 import { Async, CountUp, ProjectIcon } from '../components/ui'
+import { Heat, type HeatData } from '../components/Heat'
 import { STATUS, TASK_STATUS } from '../data/lab'
 import { fmtMoney, useApi, type Project } from '../lib/api'
 import { MoneyChart } from './Finances'
@@ -11,6 +12,7 @@ type ReportData = {
   projects: (Pick<Project, 'slug' | 'name' | 'color' | 'icon'> & { total: number; done: number })[]
   people: { name: string; open: number }[]
   finance: { month: string; in: number; out: number; balance: number }[] | null
+  heat: HeatData
 }
 
 // Tudo calculado no servidor, na hora, a partir do banco. Sem dado: a seção diz que não há dado.
@@ -92,6 +94,13 @@ function Body({ d }: { d: ReportData }) {
             </span>
           </div>
         )}
+      </section>
+
+      <section aria-labelledby="r-heat" className="lab-section">
+        <h2 id="r-heat" className="lab-h2">
+          Atividade por projeto · 12 semanas
+        </h2>
+        <Heat heat={d.heat} />
       </section>
 
       <div className="lab-cols">

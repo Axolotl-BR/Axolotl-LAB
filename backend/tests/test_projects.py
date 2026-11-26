@@ -19,6 +19,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setenv("DISCORD_CLIENT_SECRET", "s")
     monkeypatch.setenv("LAB_ALLOWED_IDS", "111")  # 111 = admin
     monkeypatch.setenv("LAB_ALLOWED_ROLE_IDS", "999")  # cargo 999 = membro
+    monkeypatch.setenv("LAB_MONITORS", "0")  # sem o loop do monitor nos testes (eles chamam monitor.tick direto)
 
 
 @pytest.fixture
@@ -148,8 +149,7 @@ def test_overview_conta_do_banco(manager):
     o = manager.get("/api/overview").json()
     assert o["projects"]["ACTIVE"] == 2 and o["projects"]["COMPLETED"] == 1
     assert o["overdue"] == 1  # concluído não conta como atrasado
-    assert [p["name"] for p in o["deadlines"]] == ["B"]
-    assert o["members"] == 1
+    assert [p["name"] for p in o["attention"]["late_projects"]] == ["A"]
 
 
 def test_csrf_origem_externa_no_post(manager):
