@@ -7,6 +7,8 @@ import { ProjectIcon } from './components/ui'
 import { avatarUrl, useAuth, type Me } from './lib/auth'
 import { SLUG, useApi, type Project } from './lib/api'
 import { Activity } from './views/Activity'
+import { Community } from './views/Community'
+import { Site } from './views/Site'
 import { Overview } from './views/Overview'
 import { Projects } from './views/Projects'
 import { ProjectSpace } from './views/ProjectSpace'
@@ -148,7 +150,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
             ))}
           </div>
         </nav>
-        <p className="mono lab-foot">v0.6.0-alpha.1</p>
+        <p className="mono lab-foot">v0.6.0-alpha.2</p>
       </aside>
 
       <main className="lab-main lab-view" id="conteudo" key={isSpace ? `p/${route.space}/${route.task ?? ''}` : route.view}>
@@ -190,6 +192,10 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           <MyTasks canManage={canManage} />
         ) : route.view === 'calendar' ? (
           <Calendar canManage={canManage} />
+        ) : route.view === 'community' ? (
+          <Community me={me} />
+        ) : route.view === 'site' ? (
+          <Site />
         ) : route.view === 'activity' ? (
           <Activity me={me} />
         ) : route.view === 'files' ? (

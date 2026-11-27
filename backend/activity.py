@@ -14,14 +14,16 @@ from models import SCOPES, Activity, User, now
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
-PREFIX_SCOPE = {"auth.": "ADMIN", "access.": "ADMIN", "finance.": "MANAGER"}
+PREFIX_SCOPE = {"auth.": "ADMIN", "access.": "ADMIN", "finance.": "MANAGER", "community.": "MANAGER"}
 GROUPS = {
     "work": ("project.", "task.", "file.", "calendar.", "team."),
     "ops": ("infra.", "release."),
     "access": ("auth.", "access."),
     "finance": ("finance.",),
+    "community": ("community.",),
 }
-CAPPED, CAP, CAP_WINDOW = ("auth.login_failed", "auth.denied"), 100, timedelta(minutes=10)
+# falha de login e aviso de erro do bot: um loop ou ataque não enche o histórico
+CAPPED, CAP, CAP_WINDOW = ("auth.login_failed", "auth.denied", "community.alert"), 100, timedelta(minutes=10)
 
 
 def scope_of(action: str) -> str:

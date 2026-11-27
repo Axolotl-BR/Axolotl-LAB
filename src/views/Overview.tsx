@@ -157,7 +157,9 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
   const attention = d.attention.late_total + d.attention.urgent.length + d.attention.late_projects.length + s.down
   const tiles = [
     { label: 'Serviços no ar', value: s.total ? `${s.up}/${s.total}` : '—', hint: s.total ? (s.down ? `${s.down} fora do ar` : 'todos respondendo') : 'nenhum monitorado', warn: s.down > 0 },
-    { label: 'Incidentes abertos', value: s.down, hint: 'quedas em andamento', warn: s.down > 0 },
+    d.community.members === null
+      ? { label: 'Membros no Discord', value: '—', hint: 'esperando o ALT' }
+      : { label: 'Membros no Discord', value: d.community.members, hint: `${d.community.week.joins} entraram em 7 dias` },
     { label: 'Precisa de atenção', value: attention, hint: 'atrasos, urgências e quedas', warn: attention > 0 },
     { label: 'Entregas em 7 dias', value: d.shipped_7d, hint: 'releases e deploys registrados' },
   ]
@@ -169,7 +171,7 @@ function Body({ d, canManage, onNew, onChanged }: { d: OverviewData; canManage: 
         {tiles.map((t) => (
           <article key={t.label} className={`lab-stat ${t.warn ? 'is-warn' : ''}`}>
             <span className="lab-stat-head">{t.label}</span>
-            <strong className="lab-stat-value">{typeof t.value === 'number' ? <CountUp value={t.value} /> : t.value}</strong>
+            <strong className="lab-stat-value">{typeof t.value === 'number' ? <CountUp value={t.value} format={(n) => n.toLocaleString('pt-BR')} /> : t.value}</strong>
             <span className="lab-hint">{t.hint}</span>
           </article>
         ))}

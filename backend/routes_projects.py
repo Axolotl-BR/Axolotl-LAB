@@ -190,7 +190,8 @@ ATTENTION = 6
 @router.get("/overview")
 def overview(user: User = Depends(current_user), dbs=Depends(get_db)):
     """Command Center: o estado do ecossistema (serviços, entregas) e do trabalho (o que precisa de atenção, o que é seu)."""
-    from routes_infra import infra_summary  # imports tardios: esses módulos importam este
+    from routes_community import summary as community_summary  # imports tardios: esses módulos importam este
+    from routes_infra import infra_summary
     from routes_releases import release_out
     from routes_tasks import ordered, task_out
 
@@ -210,6 +211,7 @@ def overview(user: User = Depends(current_user), dbs=Depends(get_db)):
         "projects": {s: by_status.get(s, 0) for s in STATUSES},
         "overdue": len(late_projects),
         "infra": infra_summary(dbs),
+        "community": {k: v for k, v in community_summary(dbs).items() if k != "days"},
         "attention": {
             "late_tasks": [task_out(t) for t in dbs.scalars(late.order_by(Task.due_date, Task.id).limit(ATTENTION))],
             "late_total": dbs.scalar(select(func.count()).select_from(late.subquery())) or 0,

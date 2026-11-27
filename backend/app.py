@@ -29,7 +29,9 @@ from access import DISCORD, is_team  # noqa: F401  (is_team é reexportado para 
 from activity import log, router as activity_router
 from deps import COOKIE, current_user, find_session, open_session, require_admin, set_session_cookie
 from models import User, now
+from routes_community import hooks as community_hooks, router as community_router
 from routes_infra import hooks as infra_hooks, router as infra_router
+from routes_site import hooks as site_hooks, router as site_router
 from routes_projects import router as projects_router
 from routes_releases import hooks as release_hooks, router as releases_router
 from routes_todos import router as todos_router
@@ -138,6 +140,10 @@ def create_app() -> FastAPI:
     app.include_router(infra_hooks)
     app.include_router(releases_router)
     app.include_router(release_hooks)
+    app.include_router(community_router)
+    app.include_router(community_hooks)
+    app.include_router(site_router)
+    app.include_router(site_hooks)
 
     @app.get("/auth/login")
     def login(request: Request):

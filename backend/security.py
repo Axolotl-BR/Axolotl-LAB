@@ -1,9 +1,10 @@
 """Headers de segurança, checagem de Origin, limites de requisição e o modelo base dos corpos de API."""
+import secrets
 import time
 from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -15,6 +16,17 @@ class StrictModel(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
+
+
+def check_ingest(request: Request) -> None:
+    """Ganchos de máquina (/hooks/deploy, /hooks/community): Bearer igual a LAB_INGEST_TOKEN, comparado em tempo constante.
+
+    Sem a variável definida, o gancho fica desligado.
+    """
+    expected = request.app.state.settings.ingest_token
+    got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not expected or not secrets.compare_digest(got.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="token inválido ou gancho desligado")
 
 
 # o front não usa script inline nem fonte externa; avatar vem do CDN do Discord

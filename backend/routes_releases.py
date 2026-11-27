@@ -3,7 +3,6 @@
 Ver: qualquer logado. Registrar e apagar: ADMIN e MANAGER. Automação (n8n, GitHub Actions): POST /hooks/deploy com
 "Authorization: Bearer <LAB_INGEST_TOKEN>"; sem a variável definida, o gancho fica desligado.
 """
-import secrets
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -16,7 +15,7 @@ from deps import aware, current_user, get_db, require_manager
 from models import Release, User, now
 from routes_projects import get_project, person
 from routes_tasks import check_open
-from security import StrictModel
+from security import StrictModel, check_ingest
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 hooks = APIRouter(prefix="/hooks")
@@ -93,9 +92,6 @@ def delete_release(release_id: int, user: User = Depends(require_manager), dbs=D
 
 @hooks.post("/deploy", status_code=201)
 def ingest_deploy(body: DeployIn, request: Request, dbs=Depends(get_db)):
-    expected = request.app.state.settings.ingest_token
-    got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-    if not expected or not secrets.compare_digest(got.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="token inválido ou gancho desligado")
+    check_ingest(request)
     p = get_project(dbs, body.project)
     return release_out(add_release(dbs, p, None, body, "DEPLOY", "api"))

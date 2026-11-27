@@ -170,7 +170,7 @@ def test_heartbeat_liga_e_o_silencio_derruba(app, admin, member):
     assert member.get("/api/infra").json()["monitors"][0]["status"] == "UP"
     with app.state.Sessions() as dbs:  # bot sumiu há 10 min
         m = dbs.get(Monitor, r["id"])
-        m.last_ok_at = m.last_check_at = now() - timedelta(minutes=10)
+        m.last_ok_at = m.last_check_at = sumiu = now() - timedelta(minutes=10)
         dbs.commit()
     tick(app)
     with app.state.Sessions() as dbs:
@@ -179,7 +179,7 @@ def test_heartbeat_liga_e_o_silencio_derruba(app, admin, member):
         dbs.commit()
     tick(app)
     m = member.get("/api/infra").json()["monitors"][0]
-    assert m["status"] == "DOWN" and m["incident"]["cause"].startswith("sem sinal do serviço há")
+    assert m["status"] == "DOWN" and m["incident"]["cause"] == f"sem sinal desde {sumiu.astimezone(monitor.BRT):%d/%m às %H:%M}"
     novo = admin.post(f"/api/infra/monitors/{r['id']}/token").json()["heartbeat_url"].split("http://localhost:5174")[1]
     assert hook.post(path).status_code == 404 and hook.post(novo).status_code == 200  # link antigo para de valer
     assert member.get("/api/infra").json()["monitors"][0]["status"] == "UP"
@@ -243,3 +243,7 @@ def test_command_center_junta_servicos_e_atencao(app, dns, probes, admin):
     o = admin.get("/api/overview").json()
     assert o["infra"]["summary"] == {"total": 1, "up": 1, "down": 0, "unknown": 0, "paused": 0}
     assert set(o["attention"]) == {"late_tasks", "late_total", "urgent", "late_projects"}
+
+
+def test_heartbeat_que_nunca_mandou_sinal():
+    assert monitor.silence(Monitor(name="ALT", kind="HEARTBEAT", interval_s=60)) == "nenhum sinal desde o cadastro"

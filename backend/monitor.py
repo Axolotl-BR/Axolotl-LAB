@@ -24,6 +24,7 @@ from sqlalchemy import delete, select
 from activity import log
 from deps import aware
 from models import Incident, Monitor, MonitorCheck, now
+from routes_community import BRT
 
 TICK = 30
 FAILS_TO_DOWN = 2
@@ -127,9 +128,11 @@ def due(m: Monitor, at: datetime) -> bool:
     return checked is None or at - checked >= every
 
 
-def silence(m: Monitor, at: datetime) -> str:
-    minutes = int((at - aware(m.last_ok_at or m.created_at)).total_seconds() // 60)
-    return f"sem sinal do serviço há {minutes} min"
+def silence(m: Monitor) -> str:
+    # o motivo fica gravado no incidente: "desde <hora>" continua verdadeiro enquanto durar a queda
+    if m.last_ok_at is None:
+        return "nenhum sinal desde o cadastro"
+    return f"sem sinal desde {aware(m.last_ok_at).astimezone(BRT):%d/%m às %H:%M}"
 
 
 async def notify(url: str, change: str, name: str, cause: str) -> None:
@@ -175,7 +178,7 @@ async def tick(Sessions, webhook: str = "") -> None:
             m = dbs.get(Monitor, mid)
             if m is None or m.paused:
                 continue
-            res = res or (False, None, None, silence(m, at))
+            res = res or (False, None, None, silence(m))
             change = record(dbs, m, *res, at=at)
             if change:
                 alerts.append((change, m.name, res[3]))

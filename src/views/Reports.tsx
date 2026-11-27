@@ -25,9 +25,9 @@ export function Reports() {
   )
 }
 
-function Bars({ rows, total }: { rows: { label: string; value: number }[]; total: number }) {
+export function Bars({ rows, total, wide }: { rows: { label: string; value: number }[]; total: number; wide?: boolean }) {
   return (
-    <ul className="lab-bars">
+    <ul className={`lab-bars ${wide ? 'is-wide' : ''}`}>
       {rows.map((r) => (
         <li key={r.label}>
           <span>{r.label}</span>

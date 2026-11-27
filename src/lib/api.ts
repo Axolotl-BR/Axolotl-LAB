@@ -81,10 +81,30 @@ export type Release = {
   created_by: Person | null
   project: ProjectBrief
 }
+export type Moves = { joins: number; leaves: number; net: number }
+export type CommunitySummary = { members: number | null; updated_at: string | null; today: Moves; week: Moves; month: Moves }
+export type CommunityData = CommunitySummary & {
+  days: { day: string; members: number | null; joins: number; leaves: number }[]
+  mod: Activity[] | null
+}
+export type SiteTotals = { pageviews: number; sessions: number; discord_clicks: number }
+export type SiteData = {
+  updated_at: string | null
+  online: number | null
+  today: SiteTotals
+  week: SiteTotals
+  month: SiteTotals
+  conversion: number | null
+  devices: { mobile: number; desktop: number }
+  days: (SiteTotals & { day: string })[]
+  pages: { path: string; views: number }[]
+  sources: { source: string; campaign: string; sessions: number }[]
+}
 export type Overview = {
   projects: Record<string, number>
   overdue: number
   infra: { monitors: Monitor[]; summary: InfraSummary }
+  community: CommunitySummary
   attention: { late_tasks: Task[]; late_total: number; urgent: Task[]; late_projects: Project[] }
   releases: Release[]
   shipped_7d: number

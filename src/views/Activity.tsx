@@ -100,6 +100,11 @@ function describe(a: Row): { icon: LucideIcon; who: string | null; text: string;
       // sem ator = veio da automação (/hooks/deploy): "Deploy automático de ALT Bot v2.0 em produção"
       return { icon: Rocket, who: who ?? 'Deploy automático', text: who ? 'fez deploy de' : 'de', what: `${s}${d.environment ? ` em ${d.environment}` : ''}` }
     case 'release.deleted': return { icon: Trash2, who, text: 'apagou a release', what: s }
+    case 'community.mod': {
+      const verb = { ban: 'baniu', unban: 'tirou o ban de', kick: 'expulsou', timeout: 'deu castigo (timeout) em' }[String(d.action)] ?? String(d.action)
+      return { icon: ShieldAlert, who: d.moderator ? String(d.moderator) : 'A moderação', text: verb, what: `${s}${d.reason ? `: ${d.reason}` : ''}` }
+    }
+    case 'community.alert': return { icon: ShieldAlert, who: 'ALT', text: d.level === 'error' ? 'avisou um erro:' : 'avisou:', what: s }
     default: return { icon: Pencil, who, text: a.action, what: s }
   }
 }
@@ -229,6 +234,7 @@ const GROUPS = [
   { id: '', label: 'Tudo' },
   { id: 'work', label: 'Projetos e tarefas' },
   { id: 'ops', label: 'Operação' },
+  { id: 'community', label: 'Comunidade', managers: true },
   { id: 'finance', label: 'Finanças', managers: true },
   { id: 'access', label: 'Acesso e segurança', admin: true },
 ]

@@ -320,3 +320,53 @@ class Release(Base):
 
     project: Mapped[Project] = relationship()
     created_by: Mapped[User | None] = relationship()
+
+
+class CommunityDay(Base):
+    """Um dia da comunidade no Discord (horário de Brasília), contado pelo ALT: membros, entradas e saídas.
+
+    Só número: quem entrou não é guardado. A moderação vai para o histórico (Activity), visível a gestores.
+    """
+
+    __tablename__ = "community_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    members: Mapped[int | None] = mapped_column()  # o último total que o bot mandou no dia
+    joins: Mapped[int] = mapped_column(default=0)
+    leaves: Mapped[int] = mapped_column(default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class SiteDay(Base):
+    """Um dia do site axolotl-br (horário de Brasília), somado pelo servidor do site e mandado a cada minuto.
+
+    Só número agregado: nenhum visitante, IP ou identificador chega ao Lab.
+    """
+
+    __tablename__ = "site_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    pageviews: Mapped[int] = mapped_column(default=0)
+    sessions: Mapped[int] = mapped_column(default=0)  # abas novas (sessionStorage), não pessoas
+    discord_clicks: Mapped[int] = mapped_column(default=0)
+    mobile: Mapped[int] = mapped_column(default=0)
+    desktop: Mapped[int] = mapped_column(default=0)
+    online: Mapped[int | None] = mapped_column()  # abas abertas no último minuto, no último envio
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class SitePage(Base):
+    __tablename__ = "site_pages"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    path: Mapped[str] = mapped_column(String(100), primary_key=True)
+    views: Mapped[int] = mapped_column(default=0)
+
+
+class SiteSource(Base):
+    __tablename__ = "site_sources"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    source: Mapped[str] = mapped_column(String(40), primary_key=True)
+    campaign: Mapped[str] = mapped_column(String(40), primary_key=True, default="")
+    sessions: Mapped[int] = mapped_column(default=0)

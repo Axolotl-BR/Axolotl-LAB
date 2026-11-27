@@ -24,6 +24,7 @@ import {
   Server,
   Settings,
   Users,
+  UsersRound,
   Wallet,
   Wrench,
   type LucideIcon,
@@ -92,6 +93,8 @@ export type ViewId =
   | 'docs'
   | 'settings'
   | 'infra'
+  | 'community'
+  | 'site'
 
 // `phase`: versão do roadmap em que a tela fica pronta. Sem phase = já existe.
 // `managers`: só ADMIN e MANAGER veem (o servidor também recusa os outros).
@@ -101,6 +104,8 @@ export const navGroups: { title: string; items: { id: ViewId; label: string; ico
     items: [
       { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
       { id: 'infra', label: 'Infrastructure', icon: Server },
+      { id: 'community', label: 'Comunidade', icon: UsersRound },
+      { id: 'site', label: 'Site', icon: Globe },
       { id: 'activity', label: 'Activity', icon: Activity },
     ],
   },
